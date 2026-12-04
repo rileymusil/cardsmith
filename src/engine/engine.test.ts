@@ -137,3 +137,29 @@ describe('defeat penalty', () => {
     expect(s.currentNodeId).toBe('oakhaven');
   });
 });
+
+describe('auto-battle smoke test (every dungeon wave)', () => {
+  it('runs every wave of every dungeon without throwing', async () => {
+    const { canPlayCard, cardNeedsTarget, canWeaponAction, livingEnemies } = await import('./combatEngine');
+    const { CARDS: C } = await import('../data/cards');
+    for (const dg of Object.values(DUNGEONS)) {
+      for (const [wi, w] of dg.waves.entries()) {
+        let s = fight(w.enemies, wi + 7);
+        s.player.hp = 9999; s.player.maxHp = 9999;
+        for (let t = 0; t < 40 && s.phase === 'player'; t++) {
+          for (let k = 0; k < 10 && s.phase === 'player'; k++) {
+            const tgt = livingEnemies(s)[0]?.uid ?? null;
+            const card = s.hand.find((c) => canPlayCard(s, c).ok);
+            if (card) { s = playCard(s, card.uid, cardNeedsTarget(C[card.id]) ? tgt : null); continue; }
+            if (canWeaponAction(s).ok && tgt !== null) { s = resolveWeaponAction(s, tgt, Array(s.ctx.weapon.qteHits).fill('perfect')); continue; }
+            break;
+          }
+          if (s.phase === 'player') s = endTurn(s);
+        }
+        expect(['player', 'won', 'lost'], `${dg.id} wave ${wi}`).toContain(s.phase);
+        expect(Number.isFinite(s.player.hp), `${dg.id} wave ${wi} hp`).toBe(true);
+        for (const e of s.enemies) expect(Number.isFinite(e.hp), `${dg.id}:${e.defId}`).toBe(true);
+      }
+    }
+  });
+});

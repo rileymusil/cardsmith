@@ -1,32 +1,24 @@
-# React + TypeScript + Vite
+# CardSmith
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A story-driven deckbuilder RPG with timing-based weapon strikes, crafting, and a hand-drawn (well, code-drawn) pixel world.
 
-Currently, two official plugins are available:
+**Play:** https://rileymusil.github.io/cardsmith/
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Controls
+- Click or tap cards to play them, or press `1`–`9`.
+- `W` swings your weapon. Hit Space, click or tap when the marker is in the green.
+- `E` ends your turn.
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+## Development
+```bash
+npm install
+npm run dev     # local dev server
+npm test        # engine and content tests
+npm run build   # production build into dist/
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Built with Vite, React, TypeScript and zustand. All art is procedural pixel art drawn on canvas and all music is a WebAudio chiptune synth, so there are no image or audio assets.
+
+Saves live in your browser's localStorage. Use Settings to export or import a save file.
+
+Deploys to GitHub Pages from `main` via `.github/workflows/deploy.yml`.

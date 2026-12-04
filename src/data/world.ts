@@ -209,7 +209,7 @@ export const FACILITY_INFO: Record<string, { name: string; icon: string; blurb: 
   master_forge: { name: 'Master Forge', icon: 'anvil', blurb: 'Master smiths. Mithril work and durability reinforcement.' },
   apothecary: { name: 'Apothecary & Kitchen', icon: 'cauldron', blurb: 'Brew potions, cook meals, buy ingredients.' },
   scribe: { name: 'Card Scribe & Guild Hall', icon: 'quill', blurb: 'Buy cards, remove cards, respec skills.' },
-  bank: { name: 'Global Linked Chest', icon: 'chest', blurb: 'Bank items and gold. Safe even if you fall.' },
+  bank: { name: 'Global Linked Chest', icon: 'chestbox', blurb: 'Bank items and gold. Safe even if you fall.' },
   enchanter: { name: 'Fae Enchanter', icon: 'sparkle', blurb: 'Weave silk, gems and moonpetal into fae gear.' },
   fairy_shop: { name: 'Fairy Market', icon: 'mushroom', blurb: 'Barter shinies for exotic goods.' },
   gnome_shop: { name: 'Gnome Workshop', icon: 'gear', blurb: 'Barter scrap for gadgets.' },
