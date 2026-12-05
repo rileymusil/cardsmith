@@ -113,6 +113,8 @@ export function getPlayerFlash(save: Pick<PlayerSaveState, 'classId' | 'equipped
 }
 
 /** Upper-body crop of a sprite for dialogue/inventory portraits, at `scale`. */
+export function hasBust(key: string): boolean { return key in HUMANS && !['wisp', 'golem', 'treant', 'skeleton', 'imp', 'pit_fiend'].includes(key); }
+
 export function getBust(key: string, scale = 3): HTMLCanvasElement {
   const ck = `bust|${key}|${scale}`;
   let c = cache.get(ck);

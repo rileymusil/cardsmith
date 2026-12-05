@@ -33,10 +33,10 @@ function PlayerPreview({ save }: { save: PlayerSaveState }) {
     const c = ref.current; if (!c) return;
     const ctx = c.getContext('2d')!;
     ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, 48, 48);
+    ctx.clearRect(0, 0, 80, 80);
     ctx.drawImage(getPlayerSprite(save, 0), 0, 0);
   }, [save]);
-  return <canvas ref={ref} width={48} height={48} style={{ width: 96, height: 96 }} />;
+  return <canvas ref={ref} width={80} height={80} style={{ width: 120, height: 120 }} />;
 }
 
 const SLOT_LABEL: Record<string, string> = { mainHand: 'Main Hand', offHand: 'Off-Hand', head: 'Head', chest: 'Chest', legs: 'Legs', accessory: 'Accessory' };

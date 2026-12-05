@@ -23,9 +23,9 @@ function AnimatedBackdrop({ biome = 'woods' as const }) {
       ctx.translate(0, 130);
       drawParallax(ctx, biome, t);
       const f = (Math.floor(t / 8) % 2 ? 1 : 2) as 1 | 2;
-      ctx.drawImage(getPlayerSprite({ classId: 'swordsman', equipped: { mainHand: 'iron_shortsword', chest: 'tattered_brigandine' } }, f), 150, 116);
-      ctx.drawImage(getPlayerSprite({ classId: 'ranger', equipped: { mainHand: 'hunters_shortbow', chest: 'leather_vest' } }, f === 1 ? 2 : 1), 110, 118);
-      ctx.drawImage(getPlayerSprite({ classId: 'mage', equipped: { mainHand: 'oak_staff', chest: 'apprentice_robe' } }, f), 72, 117);
+      ctx.drawImage(getPlayerSprite({ classId: 'swordsman', equipped: { mainHand: 'iron_shortsword', chest: 'tattered_brigandine' } }, f), 150, 84);
+      ctx.drawImage(getPlayerSprite({ classId: 'ranger', equipped: { mainHand: 'hunters_shortbow', chest: 'leather_vest' } }, f === 1 ? 2 : 1), 104, 84);
+      ctx.drawImage(getPlayerSprite({ classId: 'mage', equipped: { mainHand: 'oak_staff', chest: 'apprentice_robe' } }, f), 58, 84);
       ctx.restore();
       ctx.fillStyle = '#6a4a2a';
       ctx.fillRect(0, 330, 640, 30);
@@ -89,16 +89,15 @@ function ClassPortrait({ id }: { id: ClassDef['id'] }) {
       const c = ref.current; if (!c) return;
       const ctx = c.getContext('2d')!;
       ctx.imageSmoothingEnabled = false;
-      ctx.clearRect(0, 0, 48, 48);
+      ctx.clearRect(0, 0, 80, 80);
       t++;
-      const img = getPlayerSprite({ classId: id, equipped: { mainHand: cls.mainHand, chest: cls.chest } }, 0);
-      ctx.drawImage(img, 0, Math.round(Math.sin(t / 20)));
+            ctx.drawImage(getPlayerSprite({ classId: id, equipped: { mainHand: cls.mainHand, chest: cls.chest } }, Math.floor(t / 30) % 2 ? 2 : 0), 0, 0);
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
   }, [id]);
-  return <canvas ref={ref} width={48} height={48} style={{ width: 96, height: 96 }} />;
+  return <canvas ref={ref} width={80} height={80} style={{ width: 120, height: 120 }} />;
 }
 
 export function CreateScreen() {
