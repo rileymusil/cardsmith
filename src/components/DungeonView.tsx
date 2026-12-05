@@ -11,6 +11,7 @@ import type { StatusId } from '../data/types';
 import {
   canPlayCard, canWeaponAction, currentPhase, gradeQte, intentPreview, livingEnemies, potionCost, qteConfig, weaponCost, weaponHitPreview,
   type CombatEvent, type CombatState, type QteConfig, type QteGrade,
+  type EnemyState,
 } from '../engine/combatEngine';
 import { matchupFor } from '../engine/damageCalc';
 import { weaponDurability } from '../engine/dungeonFlow';
@@ -128,11 +129,12 @@ function BattleStage({ biome, combat, walking, phase, onShake }: { biome: Parame
   useEffect(() => {
     const s = st.current;
     const anim = (k: number | 'player') => { let a = s.anims.get(k); if (!a) { a = { lunge: 0, hurt: 0, death: 0, flash: '#ffffff' }; s.anims.set(k, a); } return a; };
+    const keepE = (e: EnemyState) => !e.dead || !e.summoned || anim(e.uid).death < 1;
     const posOf = (k: number | 'player') => {
       if (k === 'player') return { x: PLAYER_X + 40, y: GROUND_Y - 44 };
       const c = s.combatRef;
       if (!c) return { x: 400, y: 100 };
-      const slot = layoutEnemies(c.enemies).find((q) => q.uid === k);
+      const slot = layoutEnemies(c.enemies, keepE).find((q) => q.uid === k);
       return slot ? { x: slot.x + slot.size / 2, y: slot.y + slot.size * 0.35 } : { x: 400, y: 100 };
     };
     const burst = (x: number, y: number, c: string, n: number) => {
@@ -185,15 +187,16 @@ function BattleStage({ biome, combat, walking, phase, onShake }: { biome: Parame
       // FE-style platforms under each side during a fight
       if (cb && !s.walking && s.phase !== 'intermission') {
         drawPlatform(ctx, biome, PLAYER_X + 40, GROUND_Y - 10, 150);
-        const slots = layoutEnemies(cb.enemies);
+        const slots = layoutEnemies(cb.enemies, keepE);
         const l = Math.min(...slots.map((q) => q.x)), r = Math.max(...slots.map((q) => q.x + q.size));
         drawPlatform(ctx, biome, (l + r) / 2, GROUND_Y - 10, r - l + 40);
       }
       // enemies
       if (cb && !s.walking && s.phase !== 'intermission') {
-        const slots = layoutEnemies(cb.enemies);
+        const slots = layoutEnemies(cb.enemies, keepE);
         cb.enemies.forEach((e) => {
-          const slot = slots.find((q) => q.uid === e.uid)!;
+          const slot = slots.find((q) => q.uid === e.uid);
+          if (!slot) return;
           const a = anim(e.uid);
           if (e.dead && a.death === 0) a.death = 0.001;
           if (a.death >= 1) return;

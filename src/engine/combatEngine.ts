@@ -213,6 +213,13 @@ function checkEnd(s: CombatState) {
 // ---------------- Turn flow ----------------
 function startPlayerTurn(s: CombatState) {
   s.turn += 1;
+  // Clear away all but the two most recent fallen summons so long summoner fights
+  // don't grow the enemy list without bound (two stay as revive fodder).
+  const fallen = s.enemies.filter((e) => e.dead && e.summoned);
+  if (fallen.length > 2) {
+    const drop = new Set(fallen.slice(2)); // summons are added at the front, so the first two are newest
+    s.enemies = s.enemies.filter((e) => !drop.has(e));
+  }
   // (1) Enemy intents lock in
   for (const e of livingEnemies(s)) chooseIntent(s, e);
   // (2) Block resets (Bulwark retains half)

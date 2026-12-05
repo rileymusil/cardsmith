@@ -83,6 +83,23 @@ const KING_APE = [
   'kkkkkk......kkkkkkk',
 ];
 const GOLD_STAFF = ['.kkk', 'kyyyk', 'kyOyk', 'kyyyk', '.kYk', '.kbk', '.kbk', '.kbk', '.kbk', '.kbk', '.kbk', '.kbk', '.kbk', '.kbk', '.kbk', '.kbk', '.kbk', '.kbk', '.kbk', '.kbk', '.kbk', '.kbk', '.kbk', '.kBk', '..k'];
+const ROYAL_CAPE = [
+  '.....kkkkkkkkkkkkkkkkkkkkkkkk.....',
+  '.....krrRRqrRRRqrRRRqRRRRqqqk.....',
+  '.....krrRRqrRRRqrRRRqRRRRqqqk.....',
+  '....krrRRRqrRRRqrRRRqRRRRqqqqk....',
+  '....krrRRRqrRRRqrRRRqRRRRqqqqk....',
+  '...krrrRRRqrRRRqrRRRqRRRRqRqqqk...',
+  '...krrrRRRqrRRRqrRRRqRRRRqRqqqk...',
+  '..krrrRRRqrRRRqrRRRqRRRRqRRRqqqk..',
+  '..krrrRRRqrRRRqrRRRqRRRRqRRRqqqk..',
+  '.krrqrRRRqrRRRqrRRRqRRRRqRRRRqqqk.',
+  '.krrqrRRRqrRRRqrRRRqRRRRqRRRRqqqk.',
+  'krrRqrRRRqrRRRqrRRRqRRRRqRRRRqqqqk',
+  'krrRqrRRRqrRRRqrRRRqRRRRqRRRRqqqqk',
+  'yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy',
+  'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
+];
 const CAPE_R = ['..kkkk', '.krrrRk', 'krrrRRk', 'krrRRqk', 'krrRRqk', 'krRRqqk', 'krRRqqk', 'krRRqqk', 'krRqqqk', 'kRRqqqk', 'kRqqqk', 'kqqqk', 'kkkk'];
 
 const DEMON = [
@@ -131,7 +148,7 @@ const grimPal = (base: Pal): Pal => ({ ...base, y: '#f8d860', Y: '#c08828' });
 
 export const BOSSES: Record<string, () => Sprite> = {
   iron_warden: () => ({ rows: compose(52, 46, [[WARDEN, 6, 8], [GREAT_MACE, 37, 15], [TOWER_SHIELD, 1, 16]]), pal: { k: K, w: '#e0e8f8', a: '#9aa8c0', A: '#586078', e: '#f8a030', b: '#805030', B: '#503020', y: '#f8d860', Y: '#c08828' } }),
-  monkey_king: () => ({ rows: compose(36, 40, [[CAPE_R, 1, 13], [KING_APE, 4, 10], [GOLD_STAFF, 27, 9]]), pal: { k: K, ...rampPal('#a07040'), s: '#e8b890', S: '#b07850', X: '#682020', y: '#f8d860', Y: '#c08828', O: '#f84040', b: '#805030', B: '#503020', r: '#e04848', R: '#a02830', q: '#601828' } }),
+  monkey_king: () => ({ rows: compose(36, 40, [[ROYAL_CAPE, 0, 20], [KING_APE, 4, 10], [GOLD_STAFF, 27, 9]]), pal: { k: K, ...rampPal('#a07040'), s: '#e8b890', S: '#b07850', X: '#682020', y: '#f8d860', Y: '#c08828', O: '#f84040', b: '#805030', B: '#503020', r: '#e04848', R: '#a02830', q: '#601828' } }),
   grimtooth: () => {
     const h = BEASTS.hobgoblin();
     return { rows: compose(36, 36, [[CAPE_R, 3, 16], [h.rows, 0, 4], [['.k.k.k.k', 'kykykykyk', 'kyyyyyyyk', 'kkkkkkkkk'], 13, 4]]), pal: grimPal({ ...h.pal, r: '#c04040', R: '#802028', q: '#501818' }) };

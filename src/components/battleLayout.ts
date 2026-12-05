@@ -7,7 +7,11 @@ export const PLAYER_X = 92;
 
 export interface Slot { uid: number; x: number; y: number; size: number }
 
-export function layoutEnemies(enemies: EnemyState[]): Slot[] {
+// Fallen summons leave the formation so long fights with summoners don't squash the field.
+const defaultKeep = (e: EnemyState) => !e.dead || !e.summoned;
+
+export function layoutEnemies(all: EnemyState[], keep: (e: EnemyState) => boolean = defaultKeep): Slot[] {
+  const enemies = all.filter(keep);
   const out: Slot[] = [];
   let right = 612;
   for (let i = enemies.length - 1; i >= 0; i--) {
