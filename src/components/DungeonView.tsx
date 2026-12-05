@@ -23,6 +23,7 @@ import { Bar, CardView, GoldLabel, Icon, ItemSlot, tipProps } from './ui';
 
 // ------------------------------------------------------------------
 // Animation model for the canvas stage
+interface Fx { kind: 'slash' | 'claw' | 'ring'; x: number; y: number; t: number; c: string; big: boolean }
 interface Floater { x: number; y: number; text: string; color: string; t: number; big?: boolean }
 interface Particle { x: number; y: number; vx: number; vy: number; c: string; t: number; life: number }
 interface Anim { lunge: number; hurt: number; death: number; flash: string }
@@ -83,6 +84,7 @@ export function DungeonView() {
         <BattleStage biome={biome} combat={combat} walking={walking} phase={phase} onShake={onShake} />
         {combat && !walking && phase === 'combat' && <EnemyOverlay combat={combat} target={target} setTarget={setTarget} />}
         {combat && <PlayerOverlay combat={combat} />}
+        {combat?.ctx.isBoss && phase === 'combat' && !walking && <BossBanner key={waveKey} name={combat.enemies.find((e) => getEnemy(e.defId).boss)?.name ?? 'Boss'} where={dg?.name ?? ''} />}
         {qte && <QteBar cfg={qte.cfg} assist={settings.qteAssist} onDone={(grades) => { const t = qte.target; setQte(null); useGame.getState().weaponStrike(t, grades); }} />}
         {dg && run && (
           <div className="panel" style={{ position: 'absolute', left: 4, top: 4, padding: '1px 6px' }}>
@@ -101,9 +103,23 @@ export function DungeonView() {
 }
 
 // ------------------------------------------------------------------
+function BossBanner({ name, where }: { name: string; where: string }) {
+  const [on, setOn] = useState(true);
+  useEffect(() => { sfx('phase'); const t = setTimeout(() => setOn(false), 2300); return () => clearTimeout(t); }, []);
+  if (!on) return null;
+  return (
+    <div className="boss-banner">
+      <div className="boss-tag">BOSS</div>
+      <div className="boss-name">{name}</div>
+      {where && <div className="boss-where">{where}</div>}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------
 function BattleStage({ biome, combat, walking, phase, onShake }: { biome: Parameters<typeof drawParallax>[1]; combat: CombatState | null; walking: boolean; phase: string; onShake: (n: number) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const st = useRef({ scroll: 0, t: 0, lastEvent: 0, combatRef: combat, walking, phase, floaters: [] as Floater[], particles: [] as Particle[], anims: new Map<number | 'player', Anim>(), queue: [] as Array<{ at: number; ev: CombatEvent }> });
+  const st = useRef({ scroll: 0, t: 0, lastEvent: 0, lastCombat: null as CombatState | null, combatRef: combat, walking, phase, floaters: [] as Floater[], particles: [] as Particle[], fx: [] as Fx[], freeze: 0, anims: new Map<number | 'player', Anim>(), queue: [] as Array<{ at: number; ev: CombatEvent }> });
   const save = useGame((s) => s.save)!;
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -115,6 +131,12 @@ function BattleStage({ biome, combat, walking, phase, onShake }: { biome: Parame
   useEffect(() => {
     const s = st.current;
     if (!combat) return;
+    // A new fight restarts event ids and reuses enemy uids, so drop the old fight's animation state
+    // (otherwise a new enemy can inherit a finished death fade and never be drawn).
+    if (s.lastCombat && combat.fightId !== s.lastCombat.fightId) {
+      s.anims.clear(); s.queue = []; s.fx = []; s.lastEvent = 0;
+    }
+    s.lastCombat = combat;
     const fresh = combat.events.filter((e) => e.id > s.lastEvent);
     if (!fresh.length) return;
     s.lastEvent = Math.max(...fresh.map((e) => e.id));
@@ -158,6 +180,12 @@ function BattleStage({ biome, combat, walking, phase, onShake }: { biome: Parame
           if (ev.matchup === 'effective' && ev.value > 0) s.floaters.push({ x: p.x, y: p.y - 14, text: 'EFFECTIVE', color: '#8aff8a', t: 0 });
           if (ev.matchup === 'resisted') s.floaters.push({ x: p.x, y: p.y - 14, text: 'RESISTED', color: '#b0b0c0', t: 0 });
           burst(p.x, p.y, ev.blocked && !ev.value ? '#8ab4d8' : col, ev.crit ? 14 : 6);
+          if (ev.value > 0) {
+            const big = ev.crit || ev.value >= 15;
+            s.fx.push({ kind: ev.target === 'player' ? 'claw' : 'slash', x: p.x, y: p.y, t: 0, c: ev.target === 'player' ? '#ff6a5a' : col, big });
+            if (big) s.fx.push({ kind: 'ring', x: p.x, y: p.y, t: 0, c: col, big });
+            s.freeze = Math.max(s.freeze, ev.crit ? 6 : big ? 4 : 2);
+          }
           if (ev.target === 'player') { sfx(ev.value > 0 ? 'enemyHit' : 'block'); if (ev.value > 6) onShake(1); }
           else { sfx(ev.crit ? 'crit' : ev.value > 0 ? 'hit' : 'block'); if (ev.crit) onShake(1); }
           break;
@@ -175,6 +203,8 @@ function BattleStage({ biome, combat, walking, phase, onShake }: { biome: Parame
 
     const loop = () => {
       const c = ref.current; if (!c) return;
+      // hit-stop: hold the last frame for a beat when a blow lands
+      if (s.freeze > 0) { s.freeze--; return; }
       const ctx = c.getContext('2d')!;
       ctx.imageSmoothingEnabled = false;
       s.t++;
@@ -230,10 +260,44 @@ function BattleStage({ biome, combat, walking, phase, onShake }: { biome: Parame
       if (!(s.phase === 'defeat')) {
         ctx.drawImage(getPlayerSprite(sv, pf), PLAYER_X + plx, GROUND_Y - 76 - pbob * 2);
         if (pa.hurt > 0.5) ctx.drawImage(getPlayerFlash(sv, pf, '#ff4a4a'), PLAYER_X + plx, GROUND_Y - 76 - pbob * 2);
+      } else {
+        // fallen: the hero lies on the ground, dimmed
+        ctx.save();
+        ctx.translate(PLAYER_X + 40, GROUND_Y + 2);
+        ctx.rotate(-Math.PI / 2);
+        ctx.globalAlpha = 0.85;
+        ctx.filter = 'grayscale(0.6) brightness(0.8)';
+        ctx.drawImage(getPlayerSprite(sv, 0), -32, -40);
+        ctx.restore();
+        ctx.filter = 'none';
+        ctx.globalAlpha = 1;
       }
       if (pa.lunge > 0) pa.lunge = Math.max(0, pa.lunge - 0.07);
       if (pa.hurt > 0) pa.hurt = Math.max(0, pa.hurt - 0.06);
 
+      // hit effects
+      for (const f of s.fx) {
+        f.t++;
+        const k = f.t / (f.kind === 'ring' ? 14 : 10);
+        ctx.globalAlpha = Math.max(0, 1 - k);
+        if (f.kind === 'slash') {
+          // a diagonal sword arc: three parallel pixel lines, white core with a colored edge
+          const len = f.big ? 52 : 40, grow = Math.min(1, f.t / 2);
+          for (let j = -1; j <= 1; j++) {
+            ctx.fillStyle = j === 0 ? '#ffffff' : f.c;
+            for (let i = 0; i < len * grow; i += 2) ctx.fillRect(Math.round((f.x - len / 2 + i) / 2) * 2, Math.round((f.y - len / 2 + i + j * 4) / 2) * 2, 2, j === 0 ? 4 : 2);
+          }
+        } else if (f.kind === 'claw') {
+          ctx.fillStyle = f.c;
+          for (let j = 0; j < 3; j++) for (let i = 0; i < 18 * Math.min(1, f.t / 3); i += 2) ctx.fillRect(Math.round((f.x + 10 - i * 0.6 + j * 6) / 2) * 2, Math.round((f.y - 14 + i) / 2) * 2, 2, 2);
+        } else {
+          const r = 6 + k * (f.big ? 26 : 16);
+          ctx.fillStyle = f.c;
+          for (let a = 0; a < 16; a++) ctx.fillRect(Math.round((f.x + Math.cos(a * Math.PI / 8) * r) / 2) * 2, Math.round((f.y + Math.sin(a * Math.PI / 8) * r * 0.7) / 2) * 2, 2, 2);
+        }
+      }
+      ctx.globalAlpha = 1;
+      s.fx = s.fx.filter((f) => f.t < (f.kind === 'ring' ? 14 : 10));
       // particles
       for (const p of s.particles) { p.t++; p.x += p.vx; p.y += p.vy; p.vy += 0.12; ctx.fillStyle = p.c; ctx.globalAlpha = Math.max(0, 1 - p.t / p.life); ctx.fillRect(Math.round(p.x), Math.round(p.y), 2, 2); }
       ctx.globalAlpha = 1;
