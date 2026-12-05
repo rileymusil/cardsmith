@@ -39,7 +39,7 @@ export function SettlementView() {
       // NPCs idle
       (loc.npcs ?? []).forEach((n, i) => {
         const img = getSprite(n.sprite, 0, i % 2 === 1);
-        ctx.drawImage(img, 90 + i * 170, 286 + Math.round(Math.sin((t + i * 40) / 25)));
+        ctx.drawImage(img, 70 + i * 170, 238 + (Math.floor((t + i * 40) / 40) % 2) * 0);
       });
       raf = requestAnimationFrame(loop);
     };

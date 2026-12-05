@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { getWorldMap } from '../art/worldmap';
-import { getPlayerSprite } from '../art/sprites';
+import { getWorldMap, mapToken } from '../art/worldmap';
+import { playerLook } from '../art/sprites';
 import { ENEMIES } from '../data/enemies';
 import { DUNGEONS, LOCATIONS, REGIONS } from '../data/world';
 import { locationUnlocked } from '../engine/dungeonFlow';
@@ -31,8 +31,8 @@ export function WorldMapView() {
       ctx.drawImage(map, 0, 0);
       t++;
       const here = LOCATIONS[save.currentNodeId];
-      const img = getPlayerSprite(save, (Math.floor(t / 20) % 2 ? 1 : 2) as 1 | 2);
-      ctx.drawImage(img, 0, 0, 48, 48, here.x - 12, here.y - 34 + Math.round(Math.sin(t / 15)), 24, 24);
+      const img = mapToken(save.classId, playerLook(save).tunic, Math.floor(t / 20) % 2);
+      ctx.drawImage(img, Math.round((here.x - 11) / 2) * 2, Math.round((here.y - 36) / 2) * 2);
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);

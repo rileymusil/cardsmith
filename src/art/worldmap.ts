@@ -1,75 +1,77 @@
+// World map in the GBA tactics style: 320x180 logical terrain with tile
+// stamps (trees, pines, peaks, lava), drawn at 2x onto the 640x360 stage.
 import { LOCATIONS, REGIONS } from '../data/world';
-import { Painter, bayer, fbm2, hash2, mix, shadeHex } from './pixel';
+import { K } from './fe/core';
+import { Bitmap } from './fe/bitmap';
+import { bitmapCanvas, gridCanvas } from './fe/render';
+import { fbm2, hash2 } from './pixel';
 
-const W = 640, H = 360;
+const W = 320, H = 180;
 
-const REGION_LAND: Record<string, { base: string; hi: string; deco: 'tree' | 'pine' | 'mountain' | 'lava' }> = {
-  greenvale: { base: '#6fae4c', hi: '#8cc860', deco: 'tree' },
-  mistwood: { base: '#3e7a6a', hi: '#5a9a84', deco: 'pine' },
-  ironmarch: { base: '#8a8a6a', hi: '#a8a882', deco: 'mountain' },
-  cinderreach: { base: '#5a2a22', hi: '#7a3a2a', deco: 'lava' },
+const REGION_LAND: Record<string, { a: string; b: string; c: string; deco: 'tree' | 'pine' | 'mountain' | 'lava' }> = {
+  greenvale: { a: '#88c858', b: '#6cb048', c: '#509038', deco: 'tree' },
+  mistwood: { a: '#58a088', b: '#408470', c: '#2c6858', deco: 'pine' },
+  ironmarch: { a: '#b0a878', b: '#948c60', c: '#78704c', deco: 'mountain' },
+  cinderreach: { a: '#7a4034', b: '#5c2c26', c: '#401c1c', deco: 'lava' },
 };
+const TREE = ['.kkk.', 'kgGgk', 'kGgGGk', 'kGGGdk', '.kdkk', '..k'];
+const PINE = ['..k', '.kgk', '.kGk', 'kgGGk', 'kGGdk', '.kkk', '..k'];
+const PEAK = ['....k', '...kwk', '..kwaAk', '.kwaaAAk', '.kaaAAAk', 'kaaAAAzzk', 'kkkkkkkkk'];
+const VOLCANO = ['...kok', '..kaOAk', '.kaaAAk', 'kaaAAzzk', 'kkkkkkkk'];
 
 function nearestRegion(x: number, y: number): string {
   let best = '', bd = Infinity;
   for (const l of Object.values(LOCATIONS)) {
-    const d = (l.x - x) ** 2 + (l.y - y) ** 2;
+    const d = (l.x / 2 - x) ** 2 + (l.y / 2 - y) ** 2;
     if (d < bd) { bd = d; best = l.region; }
   }
   return best;
 }
 
-let baseMap: { canvas: HTMLCanvasElement; region: string[]; land: Uint8Array } | null = null;
-
+let base: { bmp: Bitmap; region: string[] } | null = null;
 function buildBase() {
-  const p = new Painter(W, H);
+  const b = new Bitmap(W, H);
   const region: string[] = new Array(W * H);
   const land = new Uint8Array(W * H);
-  // pre-compute region per 4x4 cell for speed
-  const cellRegion: string[][] = [];
-  for (let cy = 0; cy < H / 4; cy++) { cellRegion[cy] = []; for (let cx = 0; cx < W / 4; cx++) cellRegion[cy][cx] = nearestRegion(cx * 4 + 2, cy * 4 + 2); }
-  const img = p.ctx.createImageData(W, H);
-  const put = (x: number, y: number, hex: string) => {
-    const n = parseInt(hex.slice(1, 7), 16), i = (y * W + x) * 4;
-    img.data[i] = (n >> 16) & 255; img.data[i + 1] = (n >> 8) & 255; img.data[i + 2] = n & 255; img.data[i + 3] = 255;
-  };
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const nx = (x - W / 2) / (W * 0.52), ny = (y - H / 2) / (H * 0.56);
+    const X = x * 2, Y = y * 2;
+    const nx = (X - 320) / (640 * 0.52), ny = (Y - 180) / (360 * 0.56);
     const mask = 1 - Math.sqrt(nx * nx + ny * ny);
-    const n = fbm2(x * 0.012, y * 0.012, 3, 5);
-    const v = mask * 0.9 + n * 0.55 - 0.25;
-    const r = cellRegion[Math.min(H / 4 - 1, y >> 2)][Math.min(W / 4 - 1, x >> 2)];
+    const v = mask * 0.9 + fbm2(X * 0.012, Y * 0.012, 3, 5) * 0.55 - 0.25;
+    const r = nearestRegion(x, y);
     region[y * W + x] = r;
     if (v < 0.12) {
-      const deep = v < 0.02;
-      const c = deep ? '#2a4a7a' : '#3a6a9a';
-      put(x, y, (v > 0.09 && bayer(x, y) > 0.5) ? '#5a8aba' : c);
-    } else if (v < 0.15) {
-      put(x, y, '#e6d6a0'); land[y * W + x] = 1;
-    } else {
+      const deep = v < 0.03;
+      const wave = (x + y * 3) % 11 === 0 && hash2(x, y, 4) > 0.5;
+      b.set(x, y, wave ? '#88b8e8' : deep ? '#3058a0' : '#4878c0');
+    } else if (v < 0.145) { b.set(x, y, '#f0e0a8'); land[y * W + x] = 1; }
+    else {
       land[y * W + x] = 1;
       const rl = REGION_LAND[r];
-      const t = fbm2(x * 0.03, y * 0.03, 9, 3);
-      put(x, y, t > 0.55 ? rl.hi : t < 0.35 ? shadeHex(rl.base, -0.12) : rl.base);
+      const t = fbm2(X * 0.03, Y * 0.03, 9, 3);
+      b.set(x, y, t > 0.56 ? rl.a : t < 0.36 ? rl.c : rl.b);
     }
   }
-  p.ctx.putImageData(img, 0, 0);
-  // decorations
-  for (let i = 0; i < 1400; i++) {
-    const x = Math.floor(hash2(i, 1, 77) * W), y = Math.floor(hash2(i, 2, 77) * H);
-    if (!land[y * W + x] || !land[Math.min(H - 1, y + 6) * W + x]) continue;
-    // keep away from locations
-    if (Object.values(LOCATIONS).some((l) => Math.abs(l.x - x) < 14 && Math.abs(l.y - y) < 14)) continue;
-    const r = region[y * W + x];
-    const deco = REGION_LAND[r]?.deco;
-    if (hash2(i, 3, 77) > 0.45) continue;
-    if (deco === 'tree') { p.circle(x, y, 3, '#3f7a35'); p.circle(x - 1, y - 1, 1, '#5fae4a'); p.px(x, y + 3, '#5a3a1a'); }
-    else if (deco === 'pine') { p.poly([[x - 3, y + 3], [x + 3, y + 3], [x, y - 5]], '#1f4a3a'); p.px(x, y + 4, '#3a2a1a'); }
-    else if (deco === 'mountain') { p.poly([[x - 7, y + 4], [x + 7, y + 4], [x, y - 7]], '#6a6a5a'); p.poly([[x - 2, y - 4], [x + 2, y - 4], [x, y - 7]], '#f0f0f0'); p.poly([[x, y - 7], [x + 7, y + 4], [x + 2, y + 4]], '#5a5a4a'); }
-    else if (deco === 'lava') { if (hash2(i, 4, 77) > 0.5) { p.poly([[x - 5, y + 3], [x + 5, y + 3], [x, y - 6]], '#2a1414'); p.px(x, y - 5, '#ff6a1a'); } else p.rect(x - 2, y, 5, 1, '#ff6a1a'); }
+  // coastline outline
+  const copy = new Uint8Array(land);
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    if (copy[y * W + x]) continue;
+    if (copy[y * W + x - 1] || copy[y * W + x + 1] || copy[(y - 1) * W + x] || copy[(y + 1) * W + x]) b.set(x, y, '#2c4880');
   }
-  baseMap = { canvas: p.canvas, region, land };
-  return baseMap;
+  // stamps
+  for (let i = 0; i < 900; i++) {
+    const x = Math.floor(hash2(i, 1, 77) * W), y = Math.floor(hash2(i, 2, 77) * H);
+    if (!land[y * W + x] || !land[Math.min(H - 1, y + 7) * W + x] || !land[y * W + Math.min(W - 1, x + 8)]) continue;
+    if (Object.values(LOCATIONS).some((l) => Math.abs(l.x / 2 - x) < 10 && Math.abs(l.y / 2 - y) < 10)) continue;
+    if (hash2(i, 3, 77) > 0.5) continue;
+    const r = REGION_LAND[region[y * W + x]];
+    if (r.deco === 'tree') b.grid(TREE, { k: K, g: '#90d058', G: '#4c9038', d: '#2c6028' }, x, y);
+    else if (r.deco === 'pine') b.grid(PINE, { k: K, g: '#5aa878', G: '#2c6c58', d: '#1c4840' }, x, y);
+    else if (r.deco === 'mountain') b.grid(PEAK, { k: K, w: '#f8f8f8', a: '#b0a890', A: '#807860', z: '#5c5444' }, x, y);
+    else b.grid(VOLCANO, { k: K, o: '#f86818', O: '#f8b030', a: '#5a3434', A: '#3a2024', z: '#24141a' }, x, y);
+  }
+  base = { bmp: b, region };
+  return base;
 }
 
 const fogCache = new Map<string, HTMLCanvasElement>();
@@ -78,10 +80,10 @@ export function getWorldMap(unlockedRegions: string[]): HTMLCanvasElement {
   const key = unlockedRegions.slice().sort().join(',');
   const hit = fogCache.get(key);
   if (hit) return hit;
-  const base = baseMap ?? buildBase();
-  const p = new Painter(W, H);
-  p.ctx.drawImage(base.canvas, 0, 0);
-  // paths
+  const B = base ?? buildBase();
+  const b = new Bitmap(W, H);
+  b.blit(B.bmp, 0, 0);
+  // roads
   const drawn = new Set<string>();
   for (const l of Object.values(LOCATIONS)) for (const lk of l.links) {
     const o = LOCATIONS[lk];
@@ -90,36 +92,63 @@ export function getWorldMap(unlockedRegions: string[]): HTMLCanvasElement {
     drawn.add(k);
     const steps = Math.ceil(Math.hypot(o.x - l.x, o.y - l.y) / 4);
     for (let i = 0; i <= steps; i++) {
-      if (i % 2) continue;
+      if (i % 3 === 2) continue;
       const t = i / steps;
-      const x = l.x + (o.x - l.x) * t, y = l.y + (o.y - l.y) * t + Math.sin(t * Math.PI) * 6;
-      p.rect(Math.round(x) - 1, Math.round(y) - 1, 2, 2, '#f2e2b0');
-      p.px(Math.round(x), Math.round(y) + 1, '#7a5a3a');
+      const x = Math.round((l.x + (o.x - l.x) * t) / 2), y = Math.round((l.y + (o.y - l.y) * t + Math.sin(t * Math.PI) * 6) / 2);
+      b.set(x, y, '#f8e8b8'); b.set(x, y + 1, '#806040');
     }
   }
-  // fog of war over locked regions
-  const img = p.ctx.getImageData(0, 0, W, H);
+  // fog of war
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const r = base.region[y * W + x];
-    if (unlockedRegions.includes(r)) continue;
-    const i = (y * W + x) * 4;
-    const f = 0.25 + fbm2(x * 0.05, y * 0.05, 31, 2) * 0.2;
-    const g = (img.data[i] + img.data[i + 1] + img.data[i + 2]) / 3;
-    img.data[i] = g * f + 30; img.data[i + 1] = g * f + 28; img.data[i + 2] = g * f + 44;
+    if (unlockedRegions.includes(B.region[y * W + x])) continue;
+    const i = (y * W + x) * 4, d = b.data;
+    const g = (d[i] + d[i + 1] + d[i + 2]) / 3;
+    const f = 0.3 + ((x + y) % 2) * 0.04;
+    d[i] = g * f + 28; d[i + 1] = g * f + 26; d[i + 2] = g * f + 44;
   }
-  p.ctx.putImageData(img, 0, 0);
-  // region labels
-  p.ctx.font = '8px Silkscreen, monospace';
-  p.ctx.textAlign = 'center';
+  // gold frame
+  b.fill(0, 0, W, 1, K); b.fill(0, H - 1, W, 1, K); b.fill(0, 0, 1, H, K); b.fill(W - 1, 0, 1, H, K);
+  b.fill(1, 1, W - 2, 1, '#f8e078'); b.fill(1, H - 2, W - 2, 1, '#a06c20'); b.fill(1, 1, 1, H - 2, '#f8e078'); b.fill(W - 2, 1, 1, H - 2, '#a06c20');
+  const c = bitmapCanvas(b);
+  const ctx = c.getContext('2d')!;
+  ctx.font = '8px Silkscreen, monospace';
+  ctx.textAlign = 'center';
   const labels: Record<string, [number, number]> = { greenvale: [110, 330], mistwood: [320, 120], ironmarch: [520, 300], cinderreach: [590, 40] };
   for (const [r, [x, y]] of Object.entries(labels)) {
     const name = REGIONS[r].name.toUpperCase();
-    p.ctx.fillStyle = '#1a1220'; p.ctx.fillText(name, x + 1, y + 1);
-    p.ctx.fillStyle = unlockedRegions.includes(r) ? '#fff6dc' : '#8a8aa0'; p.ctx.fillText(name, x, y);
+    ctx.fillStyle = K; ctx.fillText(name, x + 1, y + 1);
+    ctx.fillStyle = unlockedRegions.includes(r) ? '#fff6dc' : '#8a8aa0'; ctx.fillText(name, x, y);
   }
-  // parchment frame
-  for (let x = 0; x < W; x++) for (let k = 0; k < 4; k++) { p.px(x, k, mix('#5a3a1a', '#c8a878', k / 4)); p.px(x, H - 1 - k, mix('#5a3a1a', '#c8a878', k / 4)); }
-  for (let y = 0; y < H; y++) for (let k = 0; k < 4; k++) { p.px(k, y, mix('#5a3a1a', '#c8a878', k / 4)); p.px(W - 1 - k, y, mix('#5a3a1a', '#c8a878', k / 4)); }
-  fogCache.set(key, p.canvas);
-  return p.canvas;
+  fogCache.set(key, c);
+  return c;
+}
+
+// FE-style map token (16x16) for the player, palette-swapped per class.
+const TOKEN = [
+  '.....kkkk',
+  '....khhhhk',
+  '...khhHhhhk',
+  '...kHsskssk',
+  '...kHsssssk',
+  '....kksSkk',
+  '...kwkrrkwk',
+  '..kwakrRkawk',
+  '..kSkrrRRkSk',
+  '..kkkyyyykkk',
+  '....kRRRRk',
+  '....kpkkpk',
+  '....kbk.kbk',
+  '....kkk.kkk',
+];
+const tokenCache = new Map<string, HTMLCanvasElement>();
+export function mapToken(classId: string, tunic: string, frame: number): HTMLCanvasElement {
+  const key = `${classId}|${tunic}|${frame}`;
+  let c = tokenCache.get(key);
+  if (!c) {
+    const hair = classId === 'swordsman' ? ['#d08848', '#a05830'] : classId === 'ranger' ? ['#f0c860', '#c09030'] : ['#f0eef8', '#b8b4c8'];
+    const rows = frame ? ['', ...TOKEN] : [...TOKEN, ''];
+    c = gridCanvas(rows, { k: K, h: hair[0], H: hair[1], s: '#f8d8b0', S: '#e09870', w: '#f8f8f8', a: '#b8c0d8', r: tunic, R: tunic, y: '#f8d860', p: '#4a5080', b: '#885038' });
+    tokenCache.set(key, c);
+  }
+  return c;
 }
