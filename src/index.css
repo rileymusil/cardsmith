@@ -26,11 +26,11 @@
 }
 
 * { box-sizing: border-box; }
-html, body, #root { margin: 0; height: 100%; background: #07050b; overflow: hidden; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+html, body, #root { margin: 0; height: 100%; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; background: #07050b; overflow: hidden; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 canvas, img.px { image-rendering: pixelated; image-rendering: crisp-edges; }
 
-.viewport { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(#1a1424, #07050b); }
-.stage { position: relative; width: 640px; height: 360px; overflow: hidden; background: #000; transform-origin: center center; font-size: 8px; line-height: 1.25; }
+.viewport { position: fixed; inset: 0; background: radial-gradient(#1a2048, #07050b); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.stage { position: relative; width: 640px; height: 360px; overflow: hidden; background: #000; position: absolute; left: 50%; top: 50%; transform-origin: center center; font-size: 8px; line-height: 1.25; }
 
 .mono { font-family: 'Silkscreen', monospace; }
 .title { font-family: 'Pixelify Sans', monospace; font-weight: 700; }
@@ -163,3 +163,12 @@ textarea.txt { font: inherit; font-size: 6px; color: var(--text); background: va
 .talk-more { position: absolute; right: 8px; bottom: 3px; font-size: 6px; color: #a06c20; animation: pulse 0.8s steps(2) infinite alternate; }
 .portrait-frame { padding: 3px; background: linear-gradient(var(--win-top), var(--win-bot)); box-shadow: 0 0 0 1px var(--ink), inset 0 0 0 1px var(--rim-hi), inset -1px -1px 0 1px var(--rim-lo), 1px 2px 0 1px #00000088; line-height: 0; }
 .portrait { width: 72px; height: 72px; box-shadow: 0 0 0 1px var(--ink); }
+
+/* ---------- touch devices ---------- */
+@media (hover: none) {
+  .hand .card:hover { transform: none; z-index: auto; }
+  .hand .card.selected:hover { transform: translateY(-10px); }
+  .hand .card.peek, .hand .card.peek:hover { transform: translateY(-26px) scale(1.55); z-index: 30; }
+  .kbd { display: none; }
+  .hotspot .label { opacity: 1; }
+}

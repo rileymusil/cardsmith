@@ -1,3 +1,4 @@
+import { rafLoop } from './loop';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getWorldMap, mapToken } from '../art/worldmap';
 import { playerLook } from '../art/sprites';
@@ -22,21 +23,19 @@ export function WorldMapView() {
   const unlockedRegions = useMemo(() => Object.entries(REGIONS).filter(([, r]) => !r.requiresFlag || save.flags[r.requiresFlag]).map(([k]) => k), [save.flags]);
 
   useEffect(() => {
-    let raf = 0; let t = 0;
+    let t = 0;
     const map = getWorldMap(unlockedRegions);
     const loop = () => {
       const c = canvasRef.current; if (!c) return;
       const ctx = c.getContext('2d')!;
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(map, 0, 0);
-      t++;
+      t += 2;
       const here = LOCATIONS[save.currentNodeId];
       const img = mapToken(save.classId, playerLook(save).tunic, Math.floor(t / 20) % 2);
       ctx.drawImage(img, Math.round((here.x - 11) / 2) * 2, Math.round((here.y - 36) / 2) * 2);
-      raf = requestAnimationFrame(loop);
     };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    return rafLoop(loop, 30);
   }, [unlockedRegions, save]);
 
   const loc = LOCATIONS[sel];

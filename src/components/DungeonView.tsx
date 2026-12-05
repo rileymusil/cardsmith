@@ -1,3 +1,4 @@
+import { rafLoop } from './loop';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { drawParallax, drawPlatform } from '../art/backgrounds';
 import { getFlash, getPlayerFlash, getPlayerSprite, getSprite } from '../art/sprites';
@@ -125,7 +126,6 @@ function BattleStage({ biome, combat, walking, phase, onShake }: { biome: Parame
   }, [combat]);
 
   useEffect(() => {
-    let raf = 0;
     const s = st.current;
     const anim = (k: number | 'player') => { let a = s.anims.get(k); if (!a) { a = { lunge: 0, hurt: 0, death: 0, flash: '#ffffff' }; s.anims.set(k, a); } return a; };
     const posOf = (k: number | 'player') => {
@@ -250,10 +250,8 @@ function BattleStage({ biome, combat, walking, phase, onShake }: { biome: Parame
       }
       ctx.globalAlpha = 1;
       s.floaters = s.floaters.filter((f) => f.t < 65);
-      raf = requestAnimationFrame(loop);
     };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    return rafLoop(loop, 60);
   }, [biome, onShake]);
 
   return <canvas ref={ref} width={640} height={200} style={{ position: 'absolute', left: 0, top: 0 }} />;
@@ -417,6 +415,8 @@ function CombatHud({ combat, target, busy, startQte }: { combat: CombatState; ta
   const canStrike = canWeaponAction(combat).ok && !busy;
   const dulled = combat.durability <= 0;
   const potions = Object.entries(combat.bag).filter(([k]) => ITEMS[k]?.potion);
+  const [peek, setPeek] = useState<number | null>(null);
+  const touchRef = useRef(false);
   const doStrike = useCallback(() => { if (canStrike && target !== null) { sfx('click'); startQte(target); } }, [canStrike, target, startQte]);
 
   // keyboard shortcuts
@@ -450,7 +450,7 @@ function CombatHud({ combat, target, busy, startQte }: { combat: CombatState; ta
             <span className="tiny">Dur</span><Bar value={combat.durability} max={combat.maxDurability} color={dulled ? '#ff4a4a' : '#9aa3ad'} width={96} height={5} label={`${Math.ceil(combat.durability)}`} />
           </div>
           <button className={`btn ${canStrike ? 'gold' : ''}`} disabled={!canStrike} onClick={doStrike} style={{ padding: '3px 4px' }}>
-            <span className="row" style={{ justifyContent: 'center', gap: 3 }}><Icon k="bolt" size={10} />Strike · {wc} Energy <span className="tiny muted">[W]</span></span>
+            <span className="row" style={{ justifyContent: 'center', gap: 3 }}><Icon k="bolt" size={10} />Strike · {wc} Energy <span className="tiny muted kbd">[W]</span></span>
           </button>
         </div>
         <div className="col" style={{ gap: 1 }} {...tipProps(() => `Energy powers weapon strikes and potions. It does NOT refill each turn: you regain ${p.energyRegen} per turn (max ${p.maxEnergy}). Save up for big turns.`)}>
@@ -476,9 +476,14 @@ function CombatHud({ combat, target, busy, startQte }: { combat: CombatState; ta
           {combat.hand.map((c, i) => {
             const ok = canPlayCard(combat, c).ok && !busy;
             return (
-              <div key={c.uid} style={{ margin: `0 ${overlap / 2}px`, position: 'relative' }}>
-                <CardView id={c.id} gear={c.gear} playable={ok} onClick={() => ok && play(c.uid, target)} />
-                <span className="tiny mono muted" style={{ position: 'absolute', bottom: -9, left: 0, right: 0, textAlign: 'center' }}>{i + 1}</span>
+              <div key={c.uid} style={{ margin: `0 ${overlap / 2}px`, position: 'relative' }} onPointerDown={(e) => { touchRef.current = e.pointerType === 'touch'; }}>
+                <CardView id={c.id} gear={c.gear} playable={ok} peek={peek === c.uid && !busy} onClick={() => {
+                  // On touch, the first tap lifts the card so it can be read; a second tap plays it.
+                  if (touchRef.current && peek !== c.uid) { setPeek(c.uid); sfx('click'); return; }
+                  setPeek(null);
+                  if (ok) play(c.uid, target);
+                }} />
+                <span className="tiny mono muted kbd" style={{ position: 'absolute', bottom: -9, left: 0, right: 0, textAlign: 'center' }}>{i + 1}</span>
               </div>
             );
           })}
@@ -498,7 +503,7 @@ function CombatHud({ combat, target, busy, startQte }: { combat: CombatState; ta
             {!potions.length && <span className="tiny muted">No potions</span>}
           </div>
         </div>
-        <button className="btn big red" disabled={busy} onClick={endTurn}>End Turn <span className="tiny">[E]</span></button>
+        <button className="btn big red" disabled={busy} onClick={endTurn}>End Turn <span className="tiny kbd">[E]</span></button>
       </div>
     </div>
   );

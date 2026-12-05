@@ -1,3 +1,4 @@
+import { rafLoop } from './loop';
 import { useEffect, useRef, useState } from 'react';
 import { drawParallax } from '../art/backgrounds';
 import { getPlayerSprite } from '../art/sprites';
@@ -5,34 +6,31 @@ import { CLASSES } from '../data/skills';
 import { WEAPONS, ARMOR } from '../data/equipment';
 import { hasSave, useGame } from '../store/gameStore';
 import type { ClassDef } from '../data/types';
-import { CardView, Icon } from './ui';
+import { CardView, Icon, canFullscreen, isTouch, toggleFullscreen } from './ui';
 import { sfx } from '../audio/sound';
 
 function AnimatedBackdrop({ biome = 'woods' as const }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    let raf = 0; let t = 0;
+    let t = 0;
+    let skyGrad: CanvasGradient | undefined;
     const loop = () => {
       const c = ref.current; if (!c) return;
       const ctx = c.getContext('2d')!;
       ctx.imageSmoothingEnabled = false;
-      t += 0.4;
-      ctx.fillStyle = '#7cc6ee';
-      ctx.fillRect(0, 0, 640, 360);
+      t += 0.8;
+      ctx.fillStyle = skyGrad ??= (() => { const g = ctx.createLinearGradient(0, 0, 0, 160); g.addColorStop(0, '#3c64c0'); g.addColorStop(1, '#6098e0'); return g; })();
+      ctx.fillRect(0, 0, 640, 160);
       ctx.save();
-      ctx.translate(0, 130);
+      ctx.translate(0, 160);
       drawParallax(ctx, biome, t);
       const f = (Math.floor(t / 8) % 2 ? 1 : 2) as 1 | 2;
       ctx.drawImage(getPlayerSprite({ classId: 'swordsman', equipped: { mainHand: 'iron_shortsword', chest: 'tattered_brigandine' } }, f), 150, 84);
       ctx.drawImage(getPlayerSprite({ classId: 'ranger', equipped: { mainHand: 'hunters_shortbow', chest: 'leather_vest' } }, f === 1 ? 2 : 1), 104, 84);
       ctx.drawImage(getPlayerSprite({ classId: 'mage', equipped: { mainHand: 'oak_staff', chest: 'apprentice_robe' } }, f), 58, 84);
       ctx.restore();
-      ctx.fillStyle = '#6a4a2a';
-      ctx.fillRect(0, 330, 640, 30);
-      raf = requestAnimationFrame(loop);
     };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    return rafLoop(loop, 30);
   }, [biome]);
   return <canvas ref={ref} width={640} height={360} style={{ position: 'absolute', left: 0, top: 0 }} />;
 }
@@ -48,7 +46,7 @@ export function TitleScreen() {
   return (
     <div style={{ position: 'absolute', inset: 0 }}>
       <AnimatedBackdrop />
-      <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(#00000000 30%, #07050bcc 80%)' }} />
+      <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(#00000000 55%, #07050baa 95%)' }} />
       <div className="col" style={{ position: 'absolute', left: 0, right: 0, top: 22, alignItems: 'center', gap: 2 }}>
         <div className="row" style={{ gap: 6 }}>
           <Icon k="sword" size={32} />
@@ -61,7 +59,8 @@ export function TitleScreen() {
         {saved && <button className="btn big gold" style={{ width: 160 }} onClick={() => { sfx('enter'); if (!cont()) toast('Could not load save.'); }}>Continue</button>}
         <button className="btn big" style={{ width: 160 }} onClick={() => { sfx('click'); setScreen('create'); }}>{saved ? 'New Game' : 'Begin Adventure'}</button>
         <button className="btn" style={{ width: 160 }} onClick={() => setImporting(true)}>Import Save</button>
-        <div className="tiny muted" style={{ marginTop: 4 }}>Mouse or touch · Space for timing strikes · 1-9 play cards · E end turn</div>
+        {canFullscreen && isTouch && <button className="btn" style={{ width: 160 }} onClick={toggleFullscreen}>Fullscreen</button>}
+        <div className="tiny muted" style={{ marginTop: 4 }}>{isTouch ? 'Tap a card to lift it, tap again to play · Hold anything to read it · Tap in the green for strikes' : 'Mouse or touch · Space for timing strikes · 1-9 play cards · E end turn'}</div>
       </div>
       {importing && (
         <div className="overlay">
@@ -83,19 +82,17 @@ export function TitleScreen() {
 function ClassPortrait({ id }: { id: ClassDef['id'] }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    let raf = 0; let t = 0;
+    let t = 0;
     const cls = CLASSES[id];
     const loop = () => {
       const c = ref.current; if (!c) return;
       const ctx = c.getContext('2d')!;
       ctx.imageSmoothingEnabled = false;
       ctx.clearRect(0, 0, 80, 80);
-      t++;
+      t += 2;
             ctx.drawImage(getPlayerSprite({ classId: id, equipped: { mainHand: cls.mainHand, chest: cls.chest } }, Math.floor(t / 30) % 2 ? 2 : 0), 0, 0);
-      raf = requestAnimationFrame(loop);
     };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    return rafLoop(loop, 30);
   }, [id]);
   return <canvas ref={ref} width={80} height={80} style={{ width: 120, height: 120 }} />;
 }

@@ -9,7 +9,7 @@ import { questComplete, weaponDurability } from '../engine/dungeonFlow';
 import { itemInfo, isGearKey } from '../engine/gear';
 import { canBuyMastery, canUnlockSkill, computeDerived, masteryCost } from '../engine/progression';
 import { currentStations, useGame } from '../store/gameStore';
-import { Bar, CardView, Icon, ItemSlot, Modal, stationLabel, tipProps } from './ui';
+import { Bar, CardView, Icon, ItemSlot, Modal, stationLabel, tipProps, canFullscreen, toggleFullscreen } from './ui';
 import { CombineBench } from './SettlementView';
 
 export function Panels() {
@@ -282,6 +282,7 @@ function SettingsPanel() {
       <div className="row"><span style={{ width: 60 }}>Sound FX</span><input type="range" min={0} max={1} step={0.05} value={settings.sfx} onChange={(e) => set({ sfx: +e.target.value })} /></div>
       <label className="row small"><input type="checkbox" checked={settings.qteAssist} onChange={(e) => set({ qteAssist: e.target.checked })} />Timing assist (slower timing bar)</label>
       <label className="row small"><input type="checkbox" checked={settings.screenShake} onChange={(e) => set({ screenShake: e.target.checked })} />Screen shake</label>
+      {canFullscreen && <button className="btn small" style={{ alignSelf: 'flex-start' }} onClick={toggleFullscreen}>Toggle fullscreen</button>}
       <div className="h3" style={{ marginTop: 4 }}>Save</div>
       <div className="tiny muted">The game auto-saves to this browser. Export a backup to keep your hero safe or move to another device.</div>
       <div className="row"><button className="btn gold" onClick={download}>Export save file</button><button className="btn" onClick={() => { void navigator.clipboard?.writeText(exportSave()); toast('Save copied to clipboard.'); }}>Copy to clipboard</button></div>

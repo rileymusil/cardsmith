@@ -7,13 +7,15 @@ import type { CardDef } from '../data/types';
 import { STATION_NAMES } from '../data/recipes';
 
 // ---------- stage coordinate helper ----------
-export const stageMetrics = { scale: 1, left: 0, top: 0 };
+export const stageMetrics = { scale: 1, left: 0, top: 0, right: 0, rotate: false };
 export function toStage(clientX: number, clientY: number) {
-  return { x: (clientX - stageMetrics.left) / stageMetrics.scale, y: (clientY - stageMetrics.top) / stageMetrics.scale };
+  const m = stageMetrics;
+  if (m.rotate) return { x: (clientY - m.top) / m.scale, y: (m.right - clientX) / m.scale };
+  return { x: (clientX - m.left) / m.scale, y: (clientY - m.top) / m.scale };
 }
 
 // ---------- tooltip ----------
-interface TipState { content: ReactNode | null; x: number; y: number; show: (c: ReactNode, e: React.MouseEvent) => void; hide: () => void }
+interface TipState { content: ReactNode | null; x: number; y: number; show: (c: ReactNode, e: { clientX: number; clientY: number }) => void; hide: () => void }
 export const useTip = create<TipState>((set) => ({
   content: null, x: 0, y: 0,
   show: (content, e) => { const p = toStage(e.clientX, e.clientY); set({ content, x: p.x, y: p.y }); },
@@ -29,11 +31,27 @@ export function TooltipLayer() {
   return <div className="tooltip panel light" style={{ left, top, bottom }}>{content}</div>;
 }
 
+// Touch: press and hold to read a tooltip. The tap that ends a long press is swallowed
+// so holding a card to read it never plays it.
+let pressTimer = 0;
+let swallowClickUntil = 0;
+if (typeof window !== 'undefined') {
+  window.addEventListener('click', (e) => { if (performance.now() < swallowClickUntil) { e.stopPropagation(); e.preventDefault(); } }, true);
+  window.addEventListener('contextmenu', (e) => { if (matchMedia('(hover: none)').matches) e.preventDefault(); });
+}
 export function tipProps(content: () => ReactNode) {
   return {
     onMouseEnter: (e: React.MouseEvent) => useTip.getState().show(content(), e),
     onMouseMove: (e: React.MouseEvent) => useTip.getState().show(content(), e),
     onMouseLeave: () => useTip.getState().hide(),
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.pointerType !== 'touch') return;
+      const at = { clientX: e.clientX, clientY: e.clientY };
+      clearTimeout(pressTimer);
+      pressTimer = window.setTimeout(() => { useTip.getState().show(content(), at); swallowClickUntil = performance.now() + 600; }, 380);
+    },
+    onPointerUp: () => clearTimeout(pressTimer),
+    onPointerCancel: () => clearTimeout(pressTimer),
   };
 }
 
@@ -108,11 +126,11 @@ export function ItemSlot({ k, qty, onClick, selected, size = 22, extraTip, dim }
 }
 
 // ---------- cards ----------
-export function CardView({ id, gear, playable = true, selected, onClick, style, cost }: { id: string; gear?: boolean; playable?: boolean; selected?: boolean; onClick?: () => void; style?: CSSProperties; cost?: number }) {
+export function CardView({ id, gear, playable = true, selected, peek, onClick, style, cost }: { id: string; gear?: boolean; playable?: boolean; selected?: boolean; peek?: boolean; onClick?: () => void; style?: CSSProperties; cost?: number }) {
   const def: CardDef | undefined = CARDS[id];
   if (!def) return null;
   return (
-    <div className={`card ${def.category} ${gear ? 'gear' : ''} ${def.rarity === 'legendary' ? 'legendary' : ''} ${playable ? '' : 'unplayable'} ${selected ? 'selected' : ''}`} onClick={onClick} style={style}>
+    <div className={`card ${def.category} ${gear ? 'gear' : ''} ${def.rarity === 'legendary' ? 'legendary' : ''} ${playable ? '' : 'unplayable'} ${selected ? 'selected' : ''} ${peek ? 'peek' : ''}`} onClick={onClick} style={style}>
       {!def.unplayable && <div className="cost"><b>{cost ?? def.manaCost}</b></div>}
       <div className="name">{def.name}</div>
       <div className="art"><Icon k={def.icon} size={24} /></div>
@@ -133,3 +151,15 @@ export function GoldLabel({ n, currency }: { n: number; currency?: string }) {
 export function stationLabel(s: string) {
   return STATION_NAMES[s] ?? s;
 }
+
+// ---------- fullscreen (Android / desktop; iPhone uses Add to Home Screen) ----------
+export const canFullscreen = typeof document !== 'undefined' && !!document.fullscreenEnabled;
+export async function toggleFullscreen() {
+  try {
+    if (document.fullscreenElement) { await document.exitFullscreen(); return; }
+    await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+    await o.lock?.('landscape').catch(() => {});
+  } catch { /* not allowed here */ }
+}
+export const isTouch = typeof window !== 'undefined' && !!window.matchMedia?.('(hover: none) and (pointer: coarse)').matches;

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { playMusic, setVolumes, unlockAudio, type Track } from './audio/sound';
 import { DUNGEONS, LOCATIONS } from './data/world';
 import { useGame } from './store/gameStore';
@@ -11,20 +11,32 @@ import { Hud } from './components/Hud';
 import { Panels } from './components/Panels';
 import { DialogBox } from './components/DialogBox';
 
-function useStageScale() {
-  const [scale, setScale] = useState(1);
+const IS_TOUCH = typeof window !== 'undefined' && window.matchMedia?.('(hover: none) and (pointer: coarse)').matches;
+
+// Fit the 640x360 stage into the safe area of the viewport. On a phone held upright
+// the stage is turned sideways so it fills the screen (turn the phone to play).
+function useStageFit(ref: RefObject<HTMLDivElement | null>) {
+  const [fit, setFit] = useState({ scale: 1, rotate: false });
   useLayoutEffect(() => {
-    const fit = () => {
-      const s = Math.min(window.innerWidth / 640, window.innerHeight / 360);
-      // Prefer integer scaling when there is room for it (crisper pixels)
-      const snapped = s >= 2 ? Math.floor(s * 2) / 2 : s;
-      setScale(snapped);
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const cs = getComputedStyle(el);
+      const w = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const h = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      const rotate = IS_TOUCH && h > w * 1.1;
+      const [W, H] = rotate ? [h, w] : [w, h];
+      const s = Math.min(W / 640, H / 360);
+      // Prefer half-step scaling when there is room for it (crisper pixels)
+      setFit({ scale: s >= 2 ? Math.floor(s * 2) / 2 : s, rotate });
     };
-    fit();
-    window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
-  }, []);
-  return scale;
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    window.addEventListener('orientationchange', measure);
+    return () => { ro.disconnect(); window.removeEventListener('orientationchange', measure); };
+  }, [ref]);
+  return fit;
 }
 
 function musicFor(screen: string, save: ReturnType<typeof useGame.getState>['save'], run: ReturnType<typeof useGame.getState>['run'], isBoss: boolean): Track {
@@ -46,8 +58,9 @@ function musicFor(screen: string, save: ReturnType<typeof useGame.getState>['sav
 }
 
 export default function App() {
-  const scale = useStageScale();
+  const viewRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const { scale, rotate } = useStageFit(viewRef);
   const screen = useGame((s) => s.screen);
   const save = useGame((s) => s.save);
   const run = useGame((s) => s.run);
@@ -71,7 +84,7 @@ export default function App() {
     const el = stageRef.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
-    stageMetrics.scale = scale; stageMetrics.left = r.left; stageMetrics.top = r.top;
+    stageMetrics.scale = scale; stageMetrics.left = r.left; stageMetrics.top = r.top; stageMetrics.right = r.right; stageMetrics.rotate = rotate;
   });
 
   // play time tracking
@@ -84,8 +97,8 @@ export default function App() {
   }, []);
 
   return (
-    <div className="viewport" onPointerDown={unlockAudio}>
-      <div className="stage" ref={stageRef} style={{ transform: `scale(${scale})` }}>
+    <div className={`viewport ${IS_TOUCH ? 'touch' : ''}`} ref={viewRef} onPointerDown={unlockAudio}>
+      <div className="stage" ref={stageRef} style={{ transform: `translate(-50%, -50%) ${rotate ? 'rotate(90deg) ' : ''}scale(${scale})` }}>
         {screen === 'title' && <TitleScreen />}
         {screen === 'create' && <CreateScreen />}
         {screen === 'world' && <WorldMapView />}
