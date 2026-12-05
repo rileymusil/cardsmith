@@ -66,6 +66,8 @@ export interface CombatState {
   lastWeaponResult: QteGrade | null;
   freshPlayer: StatusId[];
   events: CombatEvent[]; eventSeq: number;
+  /** Unique per fight, so views can tell a new fight from the next state of the same one. */
+  fightId?: number;
   log: string[];
   bag: Record<string, number>;
   goldStolen: number; foodTurnsStolen: number;
@@ -128,7 +130,7 @@ export function startCombat(a: StartCombatArgs): CombatState {
     seed: a.seed ?? Math.floor(Math.random() * 2 ** 31),
     turn: 0, phase: 'player',
     player: { hp: a.hp, maxHp: a.maxHp, block: a.ctx.mods.startBlock, energy: 0, maxEnergy: a.maxEnergy, energyRegen: a.energyRegen, mana: a.maxMana, maxMana: a.maxMana, statuses: {} },
-    enemies: [], draw: [], hand: [], discard: [], exhaust: [], nextUid: 1,
+    enemies: [], draw: [], hand: [], discard: [], exhaust: [], nextUid: 1, fightId: Date.now() + Math.random(),
     durability: a.durability, maxDurability: a.ctx.weapon.maxDurability,
     weaponBuff: { discount: 0, perfectBonusPct: 0, damageBonusPct: 0, perfectZonePct: 0 },
     turnFlags: { momentumUsed: false, braceArmed: false, energyNextTurn: 0, manaPenalty: 0 },
@@ -213,6 +215,13 @@ function checkEnd(s: CombatState) {
 // ---------------- Turn flow ----------------
 function startPlayerTurn(s: CombatState) {
   s.turn += 1;
+  // Clear away all but the two most recent fallen summons so long summoner fights
+  // don't grow the enemy list without bound (two stay as revive fodder).
+  const fallen = s.enemies.filter((e) => e.dead && e.summoned);
+  if (fallen.length > 2) {
+    const drop = new Set(fallen.slice(2)); // summons are added at the front, so the first two are newest
+    s.enemies = s.enemies.filter((e) => !drop.has(e));
+  }
   // (1) Enemy intents lock in
   for (const e of livingEnemies(s)) chooseIntent(s, e);
   // (2) Block resets (Bulwark retains half)

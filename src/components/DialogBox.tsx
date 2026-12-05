@@ -1,7 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
-import { getSprite } from '../art/sprites';
+import { getSprite, getBust, hasBust } from '../art/sprites';
 import { useGame } from '../store/gameStore';
 import { sfx } from '../audio/sound';
+
+function Portrait({ k }: { k: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const ctx = c.getContext('2d')!;
+    ctx.imageSmoothingEnabled = false;
+    const g = ctx.createLinearGradient(0, 0, 0, 72);
+    g.addColorStop(0, '#88b8e8'); g.addColorStop(1, '#d8ecf8');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 72, 72);
+    if (hasBust(k)) ctx.drawImage(getBust(k, 3), 0, 0);
+    else { const img = getSprite(k, 0, false); const s = img.width > 80 ? 72 / img.width : 72 / 80; const w = Math.floor(img.width * s / 2) * 2; ctx.drawImage(img, (72 - w) / 2, 72 - w, w, w); }
+  }, [k]);
+  return <canvas ref={ref} width={72} height={72} className="portrait" />;
+}
 
 function SpriteImg({ k, size = 48, scale = 1, faceLeft = false }: { k: string; size?: number; scale?: number; faceLeft?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -40,13 +56,13 @@ export function DialogBox() {
   };
   return (
     <div className="overlay" style={{ alignItems: 'flex-end', background: '#07050b88', zIndex: 60 }} onClick={next}>
-      <div className="panel row" style={{ width: 600, marginBottom: 12, alignItems: 'flex-start', gap: 8, minHeight: 74 }}>
-        {dialog.sprite && <div className="inset"><SpriteImg k={dialog.sprite} size={48} scale={1.2} faceLeft={false} /></div>}
-        <div className="col grow" style={{ gap: 3 }}>
-          <div className="h3 gold-t">{dialog.speaker ?? dialog.title}</div>
-          <div style={{ fontSize: 9, lineHeight: 1.35 }}>{line.slice(0, shown)}</div>
+      <div className="row" style={{ width: 600, marginBottom: 12, alignItems: 'flex-end', gap: 6 }}>
+        {dialog.sprite && <div className="portrait-frame"><Portrait k={dialog.sprite} /></div>}
+        <div className="talk grow" style={{ minHeight: 70 }}>
+          <div className="talk-name">{dialog.speaker ?? dialog.title}</div>
+          <div style={{ fontSize: 9, lineHeight: 1.4 }}>{line.slice(0, shown)}</div>
+          <div className="talk-more">{i + 1}/{dialog.lines.length} ▼</div>
         </div>
-        <div className="small muted" style={{ alignSelf: 'flex-end' }}>{i + 1}/{dialog.lines.length} ▶</div>
       </div>
     </div>
   );

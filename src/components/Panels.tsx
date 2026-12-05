@@ -9,7 +9,7 @@ import { questComplete, weaponDurability } from '../engine/dungeonFlow';
 import { itemInfo, isGearKey } from '../engine/gear';
 import { canBuyMastery, canUnlockSkill, computeDerived, masteryCost } from '../engine/progression';
 import { currentStations, useGame } from '../store/gameStore';
-import { Bar, CardView, Icon, ItemSlot, Modal, stationLabel, tipProps } from './ui';
+import { Bar, CardView, Icon, ItemSlot, Modal, stationLabel, tipProps, canFullscreen, toggleFullscreen } from './ui';
 import { CombineBench } from './SettlementView';
 
 export function Panels() {
@@ -33,10 +33,10 @@ function PlayerPreview({ save }: { save: PlayerSaveState }) {
     const c = ref.current; if (!c) return;
     const ctx = c.getContext('2d')!;
     ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, 48, 48);
+    ctx.clearRect(0, 0, 80, 80);
     ctx.drawImage(getPlayerSprite(save, 0), 0, 0);
   }, [save]);
-  return <canvas ref={ref} width={48} height={48} style={{ width: 96, height: 96 }} />;
+  return <canvas ref={ref} width={80} height={80} style={{ width: 120, height: 120 }} />;
 }
 
 const SLOT_LABEL: Record<string, string> = { mainHand: 'Main Hand', offHand: 'Off-Hand', head: 'Head', chest: 'Chest', legs: 'Legs', accessory: 'Accessory' };
@@ -282,6 +282,7 @@ function SettingsPanel() {
       <div className="row"><span style={{ width: 60 }}>Sound FX</span><input type="range" min={0} max={1} step={0.05} value={settings.sfx} onChange={(e) => set({ sfx: +e.target.value })} /></div>
       <label className="row small"><input type="checkbox" checked={settings.qteAssist} onChange={(e) => set({ qteAssist: e.target.checked })} />Timing assist (slower timing bar)</label>
       <label className="row small"><input type="checkbox" checked={settings.screenShake} onChange={(e) => set({ screenShake: e.target.checked })} />Screen shake</label>
+      {canFullscreen && <button className="btn small" style={{ alignSelf: 'flex-start' }} onClick={toggleFullscreen}>Toggle fullscreen</button>}
       <div className="h3" style={{ marginTop: 4 }}>Save</div>
       <div className="tiny muted">The game auto-saves to this browser. Export a backup to keep your hero safe or move to another device.</div>
       <div className="row"><button className="btn gold" onClick={download}>Export save file</button><button className="btn" onClick={() => { void navigator.clipboard?.writeText(exportSave()); toast('Save copied to clipboard.'); }}>Copy to clipboard</button></div>

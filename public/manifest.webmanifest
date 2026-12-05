@@ -1,0 +1,12 @@
+{
+  "name": "CardSmith",
+  "short_name": "CardSmith",
+  "description": "A story-driven pixel-art deckbuilder RPG.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#07050b",
+  "theme_color": "#24389a",
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

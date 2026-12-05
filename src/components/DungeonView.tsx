@@ -1,5 +1,6 @@
+import { rafLoop } from './loop';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { drawParallax } from '../art/backgrounds';
+import { drawParallax, drawPlatform } from '../art/backgrounds';
 import { getFlash, getPlayerFlash, getPlayerSprite, getSprite } from '../art/sprites';
 import { sfx } from '../audio/sound';
 import { CARDS } from '../data/cards';
@@ -10,6 +11,7 @@ import type { StatusId } from '../data/types';
 import {
   canPlayCard, canWeaponAction, currentPhase, gradeQte, intentPreview, livingEnemies, potionCost, qteConfig, weaponCost, weaponHitPreview,
   type CombatEvent, type CombatState, type QteConfig, type QteGrade,
+  type EnemyState,
 } from '../engine/combatEngine';
 import { matchupFor } from '../engine/damageCalc';
 import { weaponDurability } from '../engine/dungeonFlow';
@@ -21,6 +23,7 @@ import { Bar, CardView, GoldLabel, Icon, ItemSlot, tipProps } from './ui';
 
 // ------------------------------------------------------------------
 // Animation model for the canvas stage
+interface Fx { kind: 'slash' | 'claw' | 'ring'; x: number; y: number; t: number; c: string; big: boolean }
 interface Floater { x: number; y: number; text: string; color: string; t: number; big?: boolean }
 interface Particle { x: number; y: number; vx: number; vy: number; c: string; t: number; life: number }
 interface Anim { lunge: number; hurt: number; death: number; flash: string }
@@ -81,6 +84,7 @@ export function DungeonView() {
         <BattleStage biome={biome} combat={combat} walking={walking} phase={phase} onShake={onShake} />
         {combat && !walking && phase === 'combat' && <EnemyOverlay combat={combat} target={target} setTarget={setTarget} />}
         {combat && <PlayerOverlay combat={combat} />}
+        {combat?.ctx.isBoss && phase === 'combat' && !walking && <BossBanner key={waveKey} name={combat.enemies.find((e) => getEnemy(e.defId).boss)?.name ?? 'Boss'} where={dg?.name ?? ''} />}
         {qte && <QteBar cfg={qte.cfg} assist={settings.qteAssist} onDone={(grades) => { const t = qte.target; setQte(null); useGame.getState().weaponStrike(t, grades); }} />}
         {dg && run && (
           <div className="panel" style={{ position: 'absolute', left: 4, top: 4, padding: '1px 6px' }}>
@@ -99,9 +103,23 @@ export function DungeonView() {
 }
 
 // ------------------------------------------------------------------
+function BossBanner({ name, where }: { name: string; where: string }) {
+  const [on, setOn] = useState(true);
+  useEffect(() => { sfx('phase'); const t = setTimeout(() => setOn(false), 2300); return () => clearTimeout(t); }, []);
+  if (!on) return null;
+  return (
+    <div className="boss-banner">
+      <div className="boss-tag">BOSS</div>
+      <div className="boss-name">{name}</div>
+      {where && <div className="boss-where">{where}</div>}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------
 function BattleStage({ biome, combat, walking, phase, onShake }: { biome: Parameters<typeof drawParallax>[1]; combat: CombatState | null; walking: boolean; phase: string; onShake: (n: number) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const st = useRef({ scroll: 0, t: 0, lastEvent: 0, combatRef: combat, walking, phase, floaters: [] as Floater[], particles: [] as Particle[], anims: new Map<number | 'player', Anim>(), queue: [] as Array<{ at: number; ev: CombatEvent }> });
+  const st = useRef({ scroll: 0, t: 0, lastEvent: 0, lastCombat: null as CombatState | null, combatRef: combat, walking, phase, floaters: [] as Floater[], particles: [] as Particle[], fx: [] as Fx[], freeze: 0, anims: new Map<number | 'player', Anim>(), queue: [] as Array<{ at: number; ev: CombatEvent }> });
   const save = useGame((s) => s.save)!;
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -113,6 +131,12 @@ function BattleStage({ biome, combat, walking, phase, onShake }: { biome: Parame
   useEffect(() => {
     const s = st.current;
     if (!combat) return;
+    // A new fight restarts event ids and reuses enemy uids, so drop the old fight's animation state
+    // (otherwise a new enemy can inherit a finished death fade and never be drawn).
+    if (s.lastCombat && combat.fightId !== s.lastCombat.fightId) {
+      s.anims.clear(); s.queue = []; s.fx = []; s.lastEvent = 0;
+    }
+    s.lastCombat = combat;
     const fresh = combat.events.filter((e) => e.id > s.lastEvent);
     if (!fresh.length) return;
     s.lastEvent = Math.max(...fresh.map((e) => e.id));
@@ -125,14 +149,14 @@ function BattleStage({ biome, combat, walking, phase, onShake }: { biome: Parame
   }, [combat]);
 
   useEffect(() => {
-    let raf = 0;
     const s = st.current;
     const anim = (k: number | 'player') => { let a = s.anims.get(k); if (!a) { a = { lunge: 0, hurt: 0, death: 0, flash: '#ffffff' }; s.anims.set(k, a); } return a; };
+    const keepE = (e: EnemyState) => !e.dead || !e.summoned || anim(e.uid).death < 1;
     const posOf = (k: number | 'player') => {
-      if (k === 'player') return { x: PLAYER_X + 24, y: GROUND_Y - 30 };
+      if (k === 'player') return { x: PLAYER_X + 40, y: GROUND_Y - 44 };
       const c = s.combatRef;
       if (!c) return { x: 400, y: 100 };
-      const slot = layoutEnemies(c.enemies).find((q) => q.uid === k);
+      const slot = layoutEnemies(c.enemies, keepE).find((q) => q.uid === k);
       return slot ? { x: slot.x + slot.size / 2, y: slot.y + slot.size * 0.35 } : { x: 400, y: 100 };
     };
     const burst = (x: number, y: number, c: string, n: number) => {
@@ -156,6 +180,12 @@ function BattleStage({ biome, combat, walking, phase, onShake }: { biome: Parame
           if (ev.matchup === 'effective' && ev.value > 0) s.floaters.push({ x: p.x, y: p.y - 14, text: 'EFFECTIVE', color: '#8aff8a', t: 0 });
           if (ev.matchup === 'resisted') s.floaters.push({ x: p.x, y: p.y - 14, text: 'RESISTED', color: '#b0b0c0', t: 0 });
           burst(p.x, p.y, ev.blocked && !ev.value ? '#8ab4d8' : col, ev.crit ? 14 : 6);
+          if (ev.value > 0) {
+            const big = ev.crit || ev.value >= 15;
+            s.fx.push({ kind: ev.target === 'player' ? 'claw' : 'slash', x: p.x, y: p.y, t: 0, c: ev.target === 'player' ? '#ff6a5a' : col, big });
+            if (big) s.fx.push({ kind: 'ring', x: p.x, y: p.y, t: 0, c: col, big });
+            s.freeze = Math.max(s.freeze, ev.crit ? 6 : big ? 4 : 2);
+          }
           if (ev.target === 'player') { sfx(ev.value > 0 ? 'enemyHit' : 'block'); if (ev.value > 6) onShake(1); }
           else { sfx(ev.crit ? 'crit' : ev.value > 0 ? 'hit' : 'block'); if (ev.crit) onShake(1); }
           break;
@@ -173,6 +203,8 @@ function BattleStage({ biome, combat, walking, phase, onShake }: { biome: Parame
 
     const loop = () => {
       const c = ref.current; if (!c) return;
+      // hit-stop: hold the last frame for a beat when a blow lands
+      if (s.freeze > 0) { s.freeze--; return; }
       const ctx = c.getContext('2d')!;
       ctx.imageSmoothingEnabled = false;
       s.t++;
@@ -182,23 +214,31 @@ function BattleStage({ biome, combat, walking, phase, onShake }: { biome: Parame
       drawParallax(ctx, biome, s.scroll);
 
       const cb = s.combatRef;
+      // FE-style platforms under each side during a fight
+      if (cb && !s.walking && s.phase !== 'intermission') {
+        drawPlatform(ctx, biome, PLAYER_X + 40, GROUND_Y - 10, 150);
+        const slots = layoutEnemies(cb.enemies, keepE);
+        const l = Math.min(...slots.map((q) => q.x)), r = Math.max(...slots.map((q) => q.x + q.size));
+        drawPlatform(ctx, biome, (l + r) / 2, GROUND_Y - 10, r - l + 40);
+      }
       // enemies
       if (cb && !s.walking && s.phase !== 'intermission') {
-        const slots = layoutEnemies(cb.enemies);
+        const slots = layoutEnemies(cb.enemies, keepE);
         cb.enemies.forEach((e) => {
-          const slot = slots.find((q) => q.uid === e.uid)!;
+          const slot = slots.find((q) => q.uid === e.uid);
+          if (!slot) return;
           const a = anim(e.uid);
           if (e.dead && a.death === 0) a.death = 0.001;
           if (a.death >= 1) return;
           const def = getEnemy(e.defId);
           const frame = (def.flying ? (Math.floor(s.t / 10) % 2 ? 1 : 2) : 0) as 0 | 1 | 2;
-          const bob = Math.round(Math.sin((s.t + e.uid * 13) / (def.boss ? 22 : 16)) * (def.flying ? 3 : 1));
-          const lx = a.lunge > 0 ? -Math.round(Math.sin(a.lunge * Math.PI) * 18) : 0;
-          const hx = a.hurt > 0 ? Math.round(Math.sin(a.hurt * 30) * 2) : 0;
+          const bob = Math.round(Math.sin((s.t + e.uid * 13) / (def.boss ? 22 : 16)) * (def.flying ? 2 : 0.6)) * 2;
+          const lx = a.lunge > 0 ? -Math.round(Math.sin(a.lunge * Math.PI) * 9) * 2 : 0;
+          const hx = a.hurt > 0 ? Math.round(Math.sin(a.hurt * 30)) * 2 : 0;
           ctx.globalAlpha = a.death > 0 ? 1 - a.death : 1;
           // shadow
-          ctx.fillStyle = '#00000055';
-          ctx.fillRect(slot.x + slot.size * 0.2, GROUND_Y + 2, slot.size * 0.6, 3);
+          ctx.fillStyle = '#00000040';
+          ctx.fillRect(Math.round(slot.x + slot.size * 0.25), GROUND_Y - 2, Math.round(slot.size * 0.5), 4);
           const img = getSprite(def.sprite, frame, true);
           ctx.drawImage(img, slot.x + lx + hx, slot.y + bob + (a.death > 0 ? Math.round(a.death * 10) : 0));
           if (a.hurt > 0.5 || (a.death > 0 && a.death < 0.4)) ctx.drawImage(getFlash(def.sprite, frame, true, a.flash), slot.x + lx + hx, slot.y + bob);
@@ -211,19 +251,53 @@ function BattleStage({ biome, combat, walking, phase, onShake }: { biome: Parame
       }
       // player
       const pa = anim('player');
-      const pf = (s.walking ? (Math.floor(s.t / 7) % 2 ? 1 : 2) : 0) as 0 | 1 | 2;
-      const plx = pa.lunge > 0 ? Math.round(Math.sin(pa.lunge * Math.PI) * 26) : 0;
-      const pbob = s.walking ? (Math.floor(s.t / 7) % 2) : Math.round(Math.sin(s.t / 18));
-      ctx.fillStyle = '#00000055';
-      ctx.fillRect(PLAYER_X + 12, GROUND_Y + 2, 24, 3);
+      const pf = (s.walking ? (Math.floor(s.t / 7) % 2 ? 1 : 2) : Math.floor(s.t / 36) % 2 ? 2 : 0) as 0 | 1 | 2;
+      const plx = pa.lunge > 0 ? Math.round(Math.sin(pa.lunge * Math.PI) * 13) * 2 : 0;
+      const pbob = 0;
+      ctx.fillStyle = '#00000040';
+      ctx.fillRect(PLAYER_X + 24, GROUND_Y - 2, 32, 4);
       const sv = saveRef.current;
       if (!(s.phase === 'defeat')) {
-        ctx.drawImage(getPlayerSprite(sv, pf), PLAYER_X + plx, GROUND_Y - 44 - pbob);
-        if (pa.hurt > 0.5) ctx.drawImage(getPlayerFlash(sv, pf, '#ff4a4a'), PLAYER_X + plx, GROUND_Y - 44 - pbob);
+        ctx.drawImage(getPlayerSprite(sv, pf), PLAYER_X + plx, GROUND_Y - 76 - pbob * 2);
+        if (pa.hurt > 0.5) ctx.drawImage(getPlayerFlash(sv, pf, '#ff4a4a'), PLAYER_X + plx, GROUND_Y - 76 - pbob * 2);
+      } else {
+        // fallen: the hero lies on the ground, dimmed
+        ctx.save();
+        ctx.translate(PLAYER_X + 40, GROUND_Y + 2);
+        ctx.rotate(-Math.PI / 2);
+        ctx.globalAlpha = 0.85;
+        ctx.filter = 'grayscale(0.6) brightness(0.8)';
+        ctx.drawImage(getPlayerSprite(sv, 0), -32, -40);
+        ctx.restore();
+        ctx.filter = 'none';
+        ctx.globalAlpha = 1;
       }
       if (pa.lunge > 0) pa.lunge = Math.max(0, pa.lunge - 0.07);
       if (pa.hurt > 0) pa.hurt = Math.max(0, pa.hurt - 0.06);
 
+      // hit effects
+      for (const f of s.fx) {
+        f.t++;
+        const k = f.t / (f.kind === 'ring' ? 14 : 10);
+        ctx.globalAlpha = Math.max(0, 1 - k);
+        if (f.kind === 'slash') {
+          // a diagonal sword arc: three parallel pixel lines, white core with a colored edge
+          const len = f.big ? 52 : 40, grow = Math.min(1, f.t / 2);
+          for (let j = -1; j <= 1; j++) {
+            ctx.fillStyle = j === 0 ? '#ffffff' : f.c;
+            for (let i = 0; i < len * grow; i += 2) ctx.fillRect(Math.round((f.x - len / 2 + i) / 2) * 2, Math.round((f.y - len / 2 + i + j * 4) / 2) * 2, 2, j === 0 ? 4 : 2);
+          }
+        } else if (f.kind === 'claw') {
+          ctx.fillStyle = f.c;
+          for (let j = 0; j < 3; j++) for (let i = 0; i < 18 * Math.min(1, f.t / 3); i += 2) ctx.fillRect(Math.round((f.x + 10 - i * 0.6 + j * 6) / 2) * 2, Math.round((f.y - 14 + i) / 2) * 2, 2, 2);
+        } else {
+          const r = 6 + k * (f.big ? 26 : 16);
+          ctx.fillStyle = f.c;
+          for (let a = 0; a < 16; a++) ctx.fillRect(Math.round((f.x + Math.cos(a * Math.PI / 8) * r) / 2) * 2, Math.round((f.y + Math.sin(a * Math.PI / 8) * r * 0.7) / 2) * 2, 2, 2);
+        }
+      }
+      ctx.globalAlpha = 1;
+      s.fx = s.fx.filter((f) => f.t < (f.kind === 'ring' ? 14 : 10));
       // particles
       for (const p of s.particles) { p.t++; p.x += p.vx; p.y += p.vy; p.vy += 0.12; ctx.fillStyle = p.c; ctx.globalAlpha = Math.max(0, 1 - p.t / p.life); ctx.fillRect(Math.round(p.x), Math.round(p.y), 2, 2); }
       ctx.globalAlpha = 1;
@@ -243,10 +317,8 @@ function BattleStage({ biome, combat, walking, phase, onShake }: { biome: Parame
       }
       ctx.globalAlpha = 1;
       s.floaters = s.floaters.filter((f) => f.t < 65);
-      raf = requestAnimationFrame(loop);
     };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    return rafLoop(loop, 60);
   }, [biome, onShake]);
 
   return <canvas ref={ref} width={640} height={200} style={{ position: 'absolute', left: 0, top: 0 }} />;
@@ -410,6 +482,8 @@ function CombatHud({ combat, target, busy, startQte }: { combat: CombatState; ta
   const canStrike = canWeaponAction(combat).ok && !busy;
   const dulled = combat.durability <= 0;
   const potions = Object.entries(combat.bag).filter(([k]) => ITEMS[k]?.potion);
+  const [peek, setPeek] = useState<number | null>(null);
+  const touchRef = useRef(false);
   const doStrike = useCallback(() => { if (canStrike && target !== null) { sfx('click'); startQte(target); } }, [canStrike, target, startQte]);
 
   // keyboard shortcuts
@@ -443,7 +517,7 @@ function CombatHud({ combat, target, busy, startQte }: { combat: CombatState; ta
             <span className="tiny">Dur</span><Bar value={combat.durability} max={combat.maxDurability} color={dulled ? '#ff4a4a' : '#9aa3ad'} width={96} height={5} label={`${Math.ceil(combat.durability)}`} />
           </div>
           <button className={`btn ${canStrike ? 'gold' : ''}`} disabled={!canStrike} onClick={doStrike} style={{ padding: '3px 4px' }}>
-            <span className="row" style={{ justifyContent: 'center', gap: 3 }}><Icon k="bolt" size={10} />Strike · {wc} Energy <span className="tiny muted">[W]</span></span>
+            <span className="row" style={{ justifyContent: 'center', gap: 3 }}><Icon k="bolt" size={10} />Strike · {wc} Energy <span className="tiny muted kbd">[W]</span></span>
           </button>
         </div>
         <div className="col" style={{ gap: 1 }} {...tipProps(() => `Energy powers weapon strikes and potions. It does NOT refill each turn: you regain ${p.energyRegen} per turn (max ${p.maxEnergy}). Save up for big turns.`)}>
@@ -469,9 +543,14 @@ function CombatHud({ combat, target, busy, startQte }: { combat: CombatState; ta
           {combat.hand.map((c, i) => {
             const ok = canPlayCard(combat, c).ok && !busy;
             return (
-              <div key={c.uid} style={{ margin: `0 ${overlap / 2}px`, position: 'relative' }}>
-                <CardView id={c.id} gear={c.gear} playable={ok} onClick={() => ok && play(c.uid, target)} />
-                <span className="tiny mono muted" style={{ position: 'absolute', bottom: -9, left: 0, right: 0, textAlign: 'center' }}>{i + 1}</span>
+              <div key={c.uid} style={{ margin: `0 ${overlap / 2}px`, position: 'relative' }} onPointerDown={(e) => { touchRef.current = e.pointerType === 'touch'; }}>
+                <CardView id={c.id} gear={c.gear} playable={ok} peek={peek === c.uid && !busy} onClick={() => {
+                  // On touch, the first tap lifts the card so it can be read; a second tap plays it.
+                  if (touchRef.current && peek !== c.uid) { setPeek(c.uid); sfx('click'); return; }
+                  setPeek(null);
+                  if (ok) play(c.uid, target);
+                }} />
+                <span className="tiny mono muted kbd" style={{ position: 'absolute', bottom: -9, left: 0, right: 0, textAlign: 'center' }}>{i + 1}</span>
               </div>
             );
           })}
@@ -491,7 +570,7 @@ function CombatHud({ combat, target, busy, startQte }: { combat: CombatState; ta
             {!potions.length && <span className="tiny muted">No potions</span>}
           </div>
         </div>
-        <button className="btn big red" disabled={busy} onClick={endTurn}>End Turn <span className="tiny">[E]</span></button>
+        <button className="btn big red" disabled={busy} onClick={endTurn}>End Turn <span className="tiny kbd">[E]</span></button>
       </div>
     </div>
   );

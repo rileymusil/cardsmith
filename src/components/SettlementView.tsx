@@ -1,3 +1,4 @@
+import { rafLoop } from './loop';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getScene, sceneKindFor } from '../art/backgrounds';
 import { getSprite } from '../art/sprites';
@@ -23,13 +24,13 @@ export function SettlementView() {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
-    let raf = 0; let t = 0;
+    let t = 0;
     const loop = () => {
       const c = ref.current; if (!c) return;
       const ctx = c.getContext('2d')!;
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(scene.canvas, 0, 0);
-      t++;
+      t += 2;
       // chimney smoke & sparkles
       for (let i = 0; i < 6; i++) {
         const k = (t * 0.3 + i * 20) % 120;
@@ -39,12 +40,10 @@ export function SettlementView() {
       // NPCs idle
       (loc.npcs ?? []).forEach((n, i) => {
         const img = getSprite(n.sprite, 0, i % 2 === 1);
-        ctx.drawImage(img, 90 + i * 170, 286 + Math.round(Math.sin((t + i * 40) / 25)));
+        ctx.drawImage(img, 70 + i * 170, 238 + (Math.floor((t + i * 40) / 40) % 2) * 0);
       });
-      raf = requestAnimationFrame(loop);
     };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    return rafLoop(loop, 30);
   }, [scene, loc.npcs]);
 
   return (
@@ -59,7 +58,7 @@ export function SettlementView() {
         </div>
       ))}
       {(loc.npcs ?? []).map((n, i) => (
-        <div key={n.id} className="hotspot" style={{ left: 96 + i * 170, top: 292, width: 36, height: 44 }} onClick={() => talk(n.id)}>
+        <div key={n.id} className="hotspot" style={{ left: 86 + i * 170, top: 246, width: 48, height: 72 }} onClick={() => talk(n.id)}>
           <div className="label">{n.name}</div>
         </div>
       ))}
