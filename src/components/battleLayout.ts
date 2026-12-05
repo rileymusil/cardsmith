@@ -14,8 +14,8 @@ export function layoutEnemies(enemies: EnemyState[]): Slot[] {
     const e = enemies[i];
     const size = spriteSize(getEnemy(e.defId).sprite);
     const x = right - size;
-    out.unshift({ uid: e.uid, x, y: GROUND_Y - size + 4, size });
-    right = x - (size >= 96 ? 2 : 8);
+    out.unshift({ uid: e.uid, x, y: GROUND_Y - size + 2, size });
+    right = x - 4;
   }
   // keep the formation clear of the player
   const minX = Math.min(...out.map((s) => s.x), 999);

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { drawParallax } from '../art/backgrounds';
+import { drawParallax, drawPlatform } from '../art/backgrounds';
 import { getFlash, getPlayerFlash, getPlayerSprite, getSprite } from '../art/sprites';
 import { sfx } from '../audio/sound';
 import { CARDS } from '../data/cards';
@@ -129,7 +129,7 @@ function BattleStage({ biome, combat, walking, phase, onShake }: { biome: Parame
     const s = st.current;
     const anim = (k: number | 'player') => { let a = s.anims.get(k); if (!a) { a = { lunge: 0, hurt: 0, death: 0, flash: '#ffffff' }; s.anims.set(k, a); } return a; };
     const posOf = (k: number | 'player') => {
-      if (k === 'player') return { x: PLAYER_X + 24, y: GROUND_Y - 30 };
+      if (k === 'player') return { x: PLAYER_X + 40, y: GROUND_Y - 44 };
       const c = s.combatRef;
       if (!c) return { x: 400, y: 100 };
       const slot = layoutEnemies(c.enemies).find((q) => q.uid === k);
@@ -182,6 +182,13 @@ function BattleStage({ biome, combat, walking, phase, onShake }: { biome: Parame
       drawParallax(ctx, biome, s.scroll);
 
       const cb = s.combatRef;
+      // FE-style platforms under each side during a fight
+      if (cb && !s.walking && s.phase !== 'intermission') {
+        drawPlatform(ctx, biome, PLAYER_X + 40, GROUND_Y - 10, 150);
+        const slots = layoutEnemies(cb.enemies);
+        const l = Math.min(...slots.map((q) => q.x)), r = Math.max(...slots.map((q) => q.x + q.size));
+        drawPlatform(ctx, biome, (l + r) / 2, GROUND_Y - 10, r - l + 40);
+      }
       // enemies
       if (cb && !s.walking && s.phase !== 'intermission') {
         const slots = layoutEnemies(cb.enemies);
@@ -192,13 +199,13 @@ function BattleStage({ biome, combat, walking, phase, onShake }: { biome: Parame
           if (a.death >= 1) return;
           const def = getEnemy(e.defId);
           const frame = (def.flying ? (Math.floor(s.t / 10) % 2 ? 1 : 2) : 0) as 0 | 1 | 2;
-          const bob = Math.round(Math.sin((s.t + e.uid * 13) / (def.boss ? 22 : 16)) * (def.flying ? 3 : 1));
-          const lx = a.lunge > 0 ? -Math.round(Math.sin(a.lunge * Math.PI) * 18) : 0;
-          const hx = a.hurt > 0 ? Math.round(Math.sin(a.hurt * 30) * 2) : 0;
+          const bob = Math.round(Math.sin((s.t + e.uid * 13) / (def.boss ? 22 : 16)) * (def.flying ? 2 : 0.6)) * 2;
+          const lx = a.lunge > 0 ? -Math.round(Math.sin(a.lunge * Math.PI) * 9) * 2 : 0;
+          const hx = a.hurt > 0 ? Math.round(Math.sin(a.hurt * 30)) * 2 : 0;
           ctx.globalAlpha = a.death > 0 ? 1 - a.death : 1;
           // shadow
-          ctx.fillStyle = '#00000055';
-          ctx.fillRect(slot.x + slot.size * 0.2, GROUND_Y + 2, slot.size * 0.6, 3);
+          ctx.fillStyle = '#00000040';
+          ctx.fillRect(Math.round(slot.x + slot.size * 0.25), GROUND_Y - 2, Math.round(slot.size * 0.5), 4);
           const img = getSprite(def.sprite, frame, true);
           ctx.drawImage(img, slot.x + lx + hx, slot.y + bob + (a.death > 0 ? Math.round(a.death * 10) : 0));
           if (a.hurt > 0.5 || (a.death > 0 && a.death < 0.4)) ctx.drawImage(getFlash(def.sprite, frame, true, a.flash), slot.x + lx + hx, slot.y + bob);
@@ -211,15 +218,15 @@ function BattleStage({ biome, combat, walking, phase, onShake }: { biome: Parame
       }
       // player
       const pa = anim('player');
-      const pf = (s.walking ? (Math.floor(s.t / 7) % 2 ? 1 : 2) : 0) as 0 | 1 | 2;
-      const plx = pa.lunge > 0 ? Math.round(Math.sin(pa.lunge * Math.PI) * 26) : 0;
-      const pbob = s.walking ? (Math.floor(s.t / 7) % 2) : Math.round(Math.sin(s.t / 18));
-      ctx.fillStyle = '#00000055';
-      ctx.fillRect(PLAYER_X + 12, GROUND_Y + 2, 24, 3);
+      const pf = (s.walking ? (Math.floor(s.t / 7) % 2 ? 1 : 2) : Math.floor(s.t / 36) % 2 ? 2 : 0) as 0 | 1 | 2;
+      const plx = pa.lunge > 0 ? Math.round(Math.sin(pa.lunge * Math.PI) * 13) * 2 : 0;
+      const pbob = 0;
+      ctx.fillStyle = '#00000040';
+      ctx.fillRect(PLAYER_X + 24, GROUND_Y - 2, 32, 4);
       const sv = saveRef.current;
       if (!(s.phase === 'defeat')) {
-        ctx.drawImage(getPlayerSprite(sv, pf), PLAYER_X + plx, GROUND_Y - 44 - pbob);
-        if (pa.hurt > 0.5) ctx.drawImage(getPlayerFlash(sv, pf, '#ff4a4a'), PLAYER_X + plx, GROUND_Y - 44 - pbob);
+        ctx.drawImage(getPlayerSprite(sv, pf), PLAYER_X + plx, GROUND_Y - 76 - pbob * 2);
+        if (pa.hurt > 0.5) ctx.drawImage(getPlayerFlash(sv, pf, '#ff4a4a'), PLAYER_X + plx, GROUND_Y - 76 - pbob * 2);
       }
       if (pa.lunge > 0) pa.lunge = Math.max(0, pa.lunge - 0.07);
       if (pa.hurt > 0) pa.hurt = Math.max(0, pa.hurt - 0.06);

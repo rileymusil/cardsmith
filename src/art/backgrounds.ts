@@ -1,4 +1,6 @@
 import type { Biome } from '../data/types';
+import { battleLayers, platform, type BgLayers } from './fe/bg';
+import { bitmapCanvas } from './fe/render';
 import { iconCanvas } from './icons';
 import { Painter, ditherGradient, fbm2, hash2, mix, shadeHex, valueNoise1 } from './pixel';
 
@@ -156,19 +158,40 @@ export function getLayers(biome: Biome): Layers {
   return out;
 }
 
-/** Draw parallax layers at a scroll offset. */
+const feCache = new Map<string, Record<keyof BgLayers, HTMLCanvasElement>>();
+function feLayers(biome: Biome) {
+  let L = feCache.get(biome);
+  if (!L) {
+    const b = battleLayers(biome);
+    L = { sky: bitmapCanvas(b.sky), far: bitmapCanvas(b.far), mid: bitmapCanvas(b.mid), near: bitmapCanvas(b.near), ground: bitmapCanvas(b.ground) };
+    feCache.set(biome, L);
+  }
+  return L;
+}
+
+/** Draw parallax layers at a scroll offset (GBA-style backdrops at 2x). */
 export function drawParallax(ctx: CanvasRenderingContext2D, biome: Biome, scroll: number) {
-  const L = getLayers(biome);
+  const L = feLayers(biome);
   const draw = (c: HTMLCanvasElement, f: number) => {
-    const off = Math.round(-((scroll * f) % STAGE_W));
+    const off = -Math.round(((scroll * f) % STAGE_W) / 2) * 2;
     ctx.drawImage(c, off, 0);
     ctx.drawImage(c, off + STAGE_W, 0);
   };
   ctx.drawImage(L.sky, 0, 0);
   draw(L.far, 0.15);
   draw(L.mid, 0.4);
+  draw(L.near, 0.7);
   draw(L.ground, 1);
-  draw(L.near, 1.3);
+}
+
+const platCache = new Map<string, HTMLCanvasElement>();
+/** FE-style battle platform centred at stage x, top at stage y. */
+export function drawPlatform(ctx: CanvasRenderingContext2D, biome: Biome, cx: number, y: number, w: number) {
+  const lw = Math.max(24, Math.round(w / 4) * 2);
+  const k = `${biome}|${lw}`;
+  let c = platCache.get(k);
+  if (!c) { c = bitmapCanvas(platform(biome, lw)); platCache.set(k, c); }
+  ctx.drawImage(c, Math.round((cx - c.width / 2) / 2) * 2, y);
 }
 
 // ---------------- Settlement scenes ----------------
