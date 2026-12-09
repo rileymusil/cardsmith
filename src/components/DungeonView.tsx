@@ -54,7 +54,7 @@ export function DungeonView() {
   const [walking, setWalking] = useState(true);
   const [target, setTarget] = useState<number | null>(null);
   const [qte, setQte] = useState<null | { cfg: QteConfig; target: number }>(null);
-  const [shake, setShake] = useState(0);
+  const shakeRef = useRef<HTMLDivElement>(null);
 
   const lastBiome = useRef<string>('woods');
   const dg = run ? DUNGEONS[run.dungeonId] : undefined;
@@ -76,11 +76,20 @@ export function DungeonView() {
     if (!alive.find((e) => e.uid === target)) setTarget(alive[0]?.uid ?? null);
   }, [combat, target]);
 
-  const onShake = useCallback((n: number) => { if (settings.screenShake) setShake((s) => s + n); }, [settings.screenShake]);
+  // Restart the CSS shake on the same element. (This used to re-key the stage wrapper, which
+  // remounted the battle canvas on every big hit: animations reset, past hits replayed, and a
+  // weapon-strike bar in progress was thrown away.)
+  const onShake = useCallback(() => {
+    const el = shakeRef.current;
+    if (!settings.screenShake || !el) return;
+    el.classList.remove('shake');
+    void el.offsetWidth;
+    el.classList.add('shake');
+  }, [settings.screenShake]);
 
   return (
     <div style={{ position: 'absolute', inset: 0, background: '#0e0a14' }}>
-      <div className={shake ? 'shake' : ''} key={shake} style={{ position: 'absolute', left: 0, top: 0, width: 640, height: 200 }}>
+      <div ref={shakeRef} onAnimationEnd={(e) => { if (e.target === e.currentTarget) e.currentTarget.classList.remove('shake'); }} style={{ position: 'absolute', left: 0, top: 0, width: 640, height: 200 }}>
         <BattleStage biome={biome} combat={combat} walking={walking} phase={phase} onShake={onShake} />
         {combat && !walking && phase === 'combat' && <EnemyOverlay combat={combat} target={target} setTarget={setTarget} />}
         {combat && <PlayerOverlay combat={combat} />}
@@ -119,7 +128,7 @@ function BossBanner({ name, where }: { name: string; where: string }) {
 // ------------------------------------------------------------------
 function BattleStage({ biome, combat, walking, phase, onShake }: { biome: Parameters<typeof drawParallax>[1]; combat: CombatState | null; walking: boolean; phase: string; onShake: (n: number) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const st = useRef({ scroll: 0, t: 0, lastEvent: 0, lastCombat: null as CombatState | null, combatRef: combat, walking, phase, floaters: [] as Floater[], particles: [] as Particle[], fx: [] as Fx[], freeze: 0, anims: new Map<number | 'player', Anim>(), queue: [] as Array<{ at: number; ev: CombatEvent }> });
+  const st = useRef({ scroll: 0, t: 0, lastEvent: combat?.eventSeq ?? 0, lastCombat: combat, combatRef: combat, walking, phase, floaters: [] as Floater[], particles: [] as Particle[], fx: [] as Fx[], freeze: 0, anims: new Map<number | 'player', Anim>(), queue: [] as Array<{ at: number; ev: CombatEvent }> });
   const save = useGame((s) => s.save)!;
   const saveRef = useRef(save);
   saveRef.current = save;
